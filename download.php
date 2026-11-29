@@ -1,7 +1,6 @@
 <?php
 require_once __DIR__ . '/inc/protect.php';
 isBanned();
-session_start();
 
 if (!isset($_SESSION['role'])) {
     http_response_code(403);
@@ -10,11 +9,13 @@ if (!isset($_SESSION['role'])) {
 
 if (!empty($_GET['f'])) {
     $file = basename($_GET['f']);
-    $path = __DIR__ . "/data/$file";
-    if (file_exists($path)) {
+    $path = fdsk_dir('data') . "/$file";
+    if ($file !== '' && $file[0] !== '.' && is_file($path)) {
+        $safeName = str_replace(['"', "\r", "\n"], '', $file);
         header('Content-Description: File Transfer');
         header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="' . basename($path) . '"');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: attachment; filename="' . $safeName . '"; filename*=UTF-8\'\'' . rawurlencode($file));
         header('Content-Length: ' . filesize($path));
         readfile($path);
         exit;

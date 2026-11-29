@@ -1,0 +1,16 @@
+# FDSK: закриваємо службові каталоги та файли від прямого доступу.
+Options -Indexes
+
+# Каталоги з даними, паролями, анкетами, логами та банами
+RedirectMatch 403 ^/(.*/)?(data|users|anon_forms|anon_photos|logs|bans|inc)(/.*)?$
+
+# Приховані файли (.git, .htaccess тощо)
+RedirectMatch 403 /\.
+
+# Службові файли у корені
+<FilesMatch "\.(json|txt|pass|log|iplog|md)$">
+    Require all denied
+</FilesMatch>
+<Files "global_filter.php">
+    Require all denied
+</Files>

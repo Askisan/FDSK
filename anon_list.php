@@ -1,26 +1,17 @@
 <?php
-session_start();
 require_once __DIR__ . '/inc/protect.php';
+require_once __DIR__ . '/inc/anon.php';
 isBanned();
 
-// Блокування за несанкціонований доступ
-function ban_ip($ip) {
-    $subnet = preg_replace('/\.\d+$/', '', $ip) . '.*';
-    file_put_contents(__DIR__ . '/banned.txt', $ip . "\n", FILE_APPEND);
-    file_put_contents(__DIR__ . '/banned.txt', $subnet . "\n", FILE_APPEND);
+if (!fdsk_is_admin()) {
+    banUser('anon_list without admin session');
     header('Location: banned.php');
     exit;
 }
 
-$client_ip = $_SERVER['REMOTE_ADDR'];
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || ($_SESSION['raw_pass'] ?? '') !== '123456') {
-    ban_ip($client_ip);
-}
-
 // Каталоги
-$formDir = __DIR__ . '/anon_forms';
-$photoDir = __DIR__ . '/anon_photos';
-if (!is_dir($formDir)) mkdir($formDir);
+$formDir = fdsk_dir('anon_forms');
+$photoDir = fdsk_dir('anon_photos');
 $files = glob($formDir . '/*.json');
 
 // Обробка видалення
@@ -28,22 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_file'])) {
     $target = basename(trim($_POST['delete_file']));
     $targetPath = $formDir . '/' . $target;
 
-    if (file_exists($targetPath)) {
-        $formData = json_decode(file_get_contents($targetPath), true);
+    if (str_ends_with($target, '.json') && is_file($targetPath)) {
+        $formData = json_decode(file_get_contents($targetPath), true) ?: [];
+        $photo = fdsk_anon_photo($formData);
         unlink($targetPath);
-
-        // Видалення відповідного фото
-        if (isset($formData['ПІБ'])) {
-            $cleanName = preg_replace('/[^а-яА-ЯіїєґІЇЄҐa-zA-Z0-9\s]/u', '', $formData['ПІБ']);
-            $cleanName = preg_replace('/\s+/', '_', trim($cleanName));
-            foreach (['jpg', 'jpeg', 'png', 'webp'] as $ext) {
-                $photoFile = "$photoDir/$cleanName.$ext";
-                if (file_exists($photoFile)) {
-                    unlink($photoFile);
-                    break;
-                }
-            }
-        }
+        if ($photo) unlink("$photoDir/$photo");
 
         header("Location: " . $_SERVER['PHP_SELF']);
         exit;
@@ -70,37 +50,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_file'])) {
     <?php else: ?>
         <?php foreach ($files as $file): ?>
             <?php
-            $data = json_decode(file_get_contents($file), true);
+            $data = json_decode(file_get_contents($file), true) ?: [];
             $filename = basename($file);
             ?>
             <div style="background:#111; border:1px solid #333; padding:15px; border-radius:8px; margin-bottom:20px;">
                 <b>📌 Подано:</b> <i><?= date("d.m.Y H:i", filemtime($file)) ?></i><br><br>
                 <ul style="list-style: none; padding-left: 0; color: #ccc;">
-                    <?php foreach ($data as $key => $value): ?>
+                    <?php foreach ($data as $key => $value): if (str_starts_with((string)$key, '_')) continue; ?>
                         <li><b><?= htmlspecialchars($key) ?>:</b> <?= htmlspecialchars($value) ?></li>
                     <?php endforeach; ?>
                 </ul>
 
-                <?php
-                $photoShown = false;
-                if (isset($data['ПІБ'])) {
-                    $cleanName = preg_replace('/[^а-яА-ЯіїєґІЇЄҐa-zA-Z0-9\s]/u', '', $data['ПІБ']);
-                    $cleanName = preg_replace('/\s+/', '_', trim($cleanName));
-                    foreach (['jpg', 'jpeg', 'png', 'webp'] as $ext) {
-                        $photoPath = "$photoDir/$cleanName.$ext";
-                        if (file_exists($photoPath)) {
-                            echo '<div style="margin-top:10px;"><b>📷 Фото:</b><br>';
-                            echo '<img src="anon_photos/' . htmlspecialchars($cleanName) . '.' . $ext . '" style="max-width:100%; max-height:300px; border:1px solid #444; margin-top:5px;"></div>';
-                            echo '<div style="margin-top:5px;"><a href="anon_photos/' . htmlspecialchars($cleanName) . '.' . $ext . '" download style="color:#66ccff;">⬇️ Завантажити фото</a></div>';
-                            $photoShown = true;
-                            break;
-                        }
-                    }
-                    if (!$photoShown) {
-                        echo '<div style="color: #777;">(Фото не знайдено)</div>';
-                    }
-                }
-                ?>
+                <?php $photo = fdsk_anon_photo($data); ?>
+                <?php if ($photo): $photoUrl = 'anon_photo.php?f=' . rawurlencode($photo); ?>
+                    <div style="margin-top:10px;"><b>📷 Фото:</b><br>
+                        <img src="<?= htmlspecialchars($photoUrl) ?>" style="max-width:100%; max-height:300px; border:1px solid #444; margin-top:5px;">
+                    </div>
+                    <div style="margin-top:5px;"><a href="<?= htmlspecialchars($photoUrl) ?>&amp;download=1" style="color:#66ccff;">⬇️ Завантажити фото</a></div>
+                <?php else: ?>
+                    <div style="color: #777;">(Фото не знайдено)</div>
+                <?php endif; ?>
 
                 <form method="POST" onsubmit="return confirm('Видалити цю анкету разом з фото?')" style="margin-top:10px;">
                     <input type="hidden" name="delete_file" value="<?= htmlspecialchars($filename) ?>">

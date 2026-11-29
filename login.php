@@ -1,61 +1,62 @@
 <?php
-session_start();
 require_once __DIR__ . '/inc/protect.php';
 isBanned();
 
 $maxAttempts = 3;
-$usersDir = __DIR__ . '/users';
-if (!is_dir($usersDir)) mkdir($usersDir);
-
-$adminPassword = '123456'; // Статичний пароль адміна
-
-if (!isset($_SESSION['attempts'])) {
-    $_SESSION['attempts'] = 0;
-}
+$usersDir = fdsk_dir('users');
+$ip = getIP();
 
 $showResetLink = false;
+$adminHash = fdsk_admin_hash();
+
+function fdsk_login(string $role, string $user): void {
+    session_regenerate_id(true);
+    $_SESSION['role'] = $role;
+    $_SESSION['user'] = $user;
+    fdsk_attempts(getIP(), null);
+    header("Location: index.php");
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = trim($_POST['password'] ?? '');
 
-    if ($password === $adminPassword) {
-        $_SESSION['role'] = 'admin';
-        $_SESSION['raw_pass'] = $password;
-        $_SESSION['user'] = 'admin';
-        setcookie("auth", "admin", time() + 3600, "/");
-        header("Location: index.php");
-        exit;
+    if ($password !== '' && $adminHash !== '' && password_verify($password, $adminHash)) {
+        fdsk_login('admin', 'admin');
     }
 
-    foreach (glob("$usersDir/*.pass") as $file) {
-        $storedPass = trim(file_get_contents($file));
-        if ($password === $storedPass) {
-            $user = basename($file, '.pass');
-            $_SESSION['role'] = 'user';
-            $_SESSION['raw_pass'] = $password;
-            $_SESSION['user'] = $user;
-            setcookie("auth", "user", time() + 3600, "/");
-
-            // Логування IP
-            $ip = $_SERVER['REMOTE_ADDR'];
-            $logFile = __DIR__ . "/logs/{$user}.iplog";
-            file_put_contents($logFile, $ip . "\n", FILE_APPEND);
-
-            header("Location: index.php");
-            exit;
+    if ($password !== '') {
+        foreach (glob("$usersDir/*.pass") as $file) {
+            $storedPass = trim(file_get_contents($file));
+            if (fdsk_check_password($password, $storedPass)) {
+                // Міграція: старий пароль у відкритому вигляді замінюємо хешем
+                if (!fdsk_is_hashed($storedPass)) {
+                    file_put_contents($file, password_hash($password, PASSWORD_DEFAULT), LOCK_EX);
+                }
+                $user = basename($file, '.pass');
+                $logFile = fdsk_dir('logs') . "/{$user}.iplog";
+                file_put_contents($logFile, $ip . "\n", FILE_APPEND | LOCK_EX);
+                fdsk_login('user', $user);
+            }
         }
     }
 
-    $_SESSION['attempts']++;
+    // Лічильник зберігається на сервері, а не в сесії — видалення cookie його не скидає
+    $attempts = fdsk_attempts($ip, 1);
     $showResetLink = true;
 
-    if ($_SESSION['attempts'] >= $maxAttempts) {
-        banUser($_SERVER['REMOTE_ADDR']);
+    if ($attempts >= $maxAttempts) {
+        fdsk_attempts($ip, null);
+        banUser('too many login attempts');
         http_response_code(403);
         exit("🚫 Занадто багато спроб. Вас заблоковано.");
     }
 
-    $error = "❌ Невірний пароль. Спроба {$_SESSION['attempts']} з {$maxAttempts}.";
+    $error = "❌ Невірний пароль. Спроба {$attempts} з {$maxAttempts}.";
+}
+
+if ($adminHash === '') {
+    $warning = "⚠️ Пароль адміністратора не налаштовано: створіть inc/config.php (див. inc/config.example.php).";
 }
 ?>
 
@@ -72,6 +73,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if (!empty($error)): ?>
         <div style="background:#300; color: #fff; padding:10px; border-radius:5px; margin-bottom:10px">
             <?= htmlspecialchars($error) ?>
+        </div>
+    <?php endif; ?>
+    <?php if (!empty($warning)): ?>
+        <div style="background:#330; color: #fff; padding:10px; border-radius:5px; margin-bottom:10px">
+            <?= htmlspecialchars($warning) ?>
         </div>
     <?php endif; ?>
     <form method="POST">

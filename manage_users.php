@@ -1,31 +1,39 @@
 <?php
-session_start();
 require_once __DIR__ . '/inc/protect.php';
 isBanned();
 
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin' || $_SESSION['raw_pass'] !== '123456') {
-    banUser($_SERVER['REMOTE_ADDR']);
+if (!fdsk_is_admin()) {
+    banUser('manage_users without admin session');
+    http_response_code(403);
     exit("🚫 Доступ заборонено.");
 }
 
-$dir = __DIR__ . '/users';
-if (!is_dir($dir)) mkdir($dir);
+$dir = fdsk_dir('users');
+
+// Приймаємо лише ім'я файлу користувача виду <login>.pass
+function fdsk_user_file(string $value): ?string {
+    $name = basename($value);
+    return preg_match('/^[a-zA-Z0-9_-]+\.pass$/', $name) ? $name : null;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['new_user'], $_POST['new_pass'])) {
         $username = preg_replace('/[^a-zA-Z0-9_-]/', '', $_POST['new_user']);
         $password = trim($_POST['new_pass']);
         if ($username && $password) {
-            file_put_contents("$dir/$username.pass", $password);
+            file_put_contents("$dir/$username.pass", password_hash($password, PASSWORD_DEFAULT), LOCK_EX);
         }
     }
     if (isset($_POST['delete']) && isset($_POST['user_file'])) {
-        $target = basename($_POST['user_file']);
-        @unlink("$dir/$target");
+        $target = fdsk_user_file($_POST['user_file']);
+        if ($target) @unlink("$dir/$target");
     }
     if (isset($_POST['update']) && isset($_POST['user_file'], $_POST['new_password'])) {
-        $target = basename($_POST['user_file']);
-        file_put_contents("$dir/$target", trim($_POST['new_password']));
+        $target = fdsk_user_file($_POST['user_file']);
+        $password = trim($_POST['new_password']);
+        if ($target && $password !== '' && is_file("$dir/$target")) {
+            file_put_contents("$dir/$target", password_hash($password, PASSWORD_DEFAULT), LOCK_EX);
+        }
     }
 }
 
@@ -73,7 +81,7 @@ $files = glob("$dir/*.pass");
     <hr>
     <?php foreach ($files as $file): 
         $username = basename($file, '.pass');
-        $ipLogFile = __DIR__ . "/logs/$username.iplog";
+        $ipLogFile = fdsk_dir('logs') . "/$username.iplog";
         $ipList = file_exists($ipLogFile) ? array_unique(array_map('trim', file($ipLogFile))) : [];
     ?>
     <div class='user-block'>
@@ -82,7 +90,7 @@ $files = glob("$dir/*.pass");
         <form method='post'>
             <label style="text-align: right;">Новий пароль:</label>
             <input type='text' name='new_password'>
-            <input type='hidden' name='user_file' value='<?= htmlspecialchars($file) ?>'>
+            <input type='hidden' name='user_file' value='<?= htmlspecialchars(basename($file)) ?>'>
             <button type='submit' name='update'>🔄 Оновити</button>
             <button type='submit' name='delete' onclick="return confirm('Видалити користувача?')">🗑 Видалити</button>
         </form>

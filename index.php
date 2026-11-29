@@ -8,9 +8,9 @@ if (!$role) {
     exit;
 }
 
-$dataDir = __DIR__ . "/data";
+$dataDir = fdsk_dir('data');
 $files = array_filter(scandir($dataDir), function ($f) {
-    return !in_array($f, ['.', '..']) && !str_ends_with($f, '.txt');
+    return $f[0] !== '.' && $f !== 'index.html' && !str_ends_with($f, '.txt');
 });
 ?>
 

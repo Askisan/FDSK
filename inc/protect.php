@@ -1,10 +1,13 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once __DIR__ . '/security.php';
 
+// Заголовки Client-IP / X-Forwarded-For підробляються клієнтом,
+// тому для банів використовуємо лише реальну адресу з'єднання.
 function getIP() {
-    if (!empty($_SERVER['HTTP_CLIENT_IP'])) return $_SERVER['HTTP_CLIENT_IP'];
-    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) return explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0];
-    return $_SERVER['REMOTE_ADDR'];
+    return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 }
 
 function getSubnet($ip) {
@@ -22,12 +25,12 @@ function getDeviceInfo() {
 function isBanned() {
     $ip = getIP();
     $subnet = getSubnet($ip);
-    $bannedFile = __DIR__ . '/../bans/banned.txt';
+    $bannedFile = fdsk_dir('bans') . '/banned.txt';
     if (!file_exists($bannedFile)) return;
 
     $banned = file($bannedFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     foreach ($banned as $line) {
-        if (str_contains($line, "IP:$ip") || str_contains($line, "Subnet:$subnet")) {
+        if (str_starts_with($line, "IP:$ip |") || str_starts_with($line, "Subnet:$subnet |")) {
             http_response_code(403);
             die("🚫 Вас заблоковано. IP або підмережа у чорному списку.");
         }
@@ -40,10 +43,7 @@ function banUser($inputPassword) {
     $device = getDeviceInfo();
     $timestamp = date("d-m-Y H:i:s");
 
-    $banDir = __DIR__ . '/../bans';
-    if (!is_dir($banDir)) {
-        mkdir($banDir, 0755, true);
-    }
+    $banDir = fdsk_dir('bans');
 
     $bannedFile = $banDir . '/banned.txt';
     $banLogFile = $banDir . '/ban_log.txt';

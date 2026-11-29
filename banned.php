@@ -4,15 +4,13 @@ require_once __DIR__ . '/inc/protect.php';
 isBanned();
 
 function ban_now($ip) {
-    $subnet = preg_replace('/\.\d+$/', '', $ip) . '.*';
-    file_put_contents(__DIR__ . '/banned.txt', $ip . "\n", FILE_APPEND);
-    file_put_contents(__DIR__ . '/banned.txt', $subnet . "\n", FILE_APPEND);
+    banUser('banned.php');
     header('Location: banned.php');
     exit;
 }
 
-$ip = $_SERVER['REMOTE_ADDR'];
-$userAgent = $_SERVER['HTTP_USER_AGENT'];
+$ip = getIP();
+$userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
 if (isset($_POST['ban'])) ban_now($ip);
 if (isset($_POST['exit'])) ban_now($ip);
 if (isset($_POST['confirm'])) {
@@ -85,8 +83,8 @@ if (isset($_POST['confirm'])) {
 <script>
     const text = `🔒 Ви потрапили до системи автоматичного захисту.
 
-Ваша IP-адреса: <?= $ip ?>
-USER-AGENT: <?= $userAgent ?>
+Ваша IP-адреса: ` + <?= json_encode($ip, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> + `
+USER-AGENT: ` + <?= json_encode($userAgent, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> + `
 
 Виявлено підозрілу активність.
 Режим ізоляції активовано.

@@ -4,17 +4,14 @@ require_once __DIR__ . '/inc/protect.php';
 isBanned();
 
 $errors = [];
-$timeFile = __DIR__ . '/anon_times.json';
-$formDir = __DIR__ . '/anon_forms';
-$photoDir = __DIR__ . '/anon_photos';
-$ip = $_SERVER['REMOTE_ADDR'];
-
-if (!is_dir($formDir)) mkdir($formDir);
-if (!is_dir($photoDir)) mkdir($photoDir);
+$timeFile = fdsk_dir('bans') . '/anon_times.json';
+$formDir = fdsk_dir('anon_forms');
+$photoDir = fdsk_dir('anon_photos');
+$ip = getIP();
 
 // антиспам: дозволяємо лише 1 запит на годину з одного IP
 if (file_exists($timeFile)) {
-    $times = json_decode(file_get_contents($timeFile), true);
+    $times = json_decode(file_get_contents($timeFile), true) ?: [];
     if (isset($times[$ip]) && time() - $times[$ip] < 3600) {
         $errors[] = "⏳ Повторне відправлення доступне через 1 годину.";
     }
@@ -60,11 +57,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($errors)) {
         $errors[] = "❌ Завантажте фото з військовим квитком.";
     } else {
         $file = $_FILES['photo'];
-        $allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-        if (!in_array($file['type'], $allowedTypes)) {
-            $errors[] = "❌ Дозволено лише зображення JPG, PNG або WEBP.";
-        } elseif ($file['size'] > 5 * 1024 * 1024) {
+        // Тип визначаємо за вмістом файлу, а не за заголовком/ім'ям від клієнта.
+        // Розширення задаємо самі — ім'я файлу від користувача не використовується.
+        $allowedTypes = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+        $imgInfo = is_uploaded_file($file['tmp_name']) ? @getimagesize($file['tmp_name']) : false;
+        if ($file['size'] > 5 * 1024 * 1024) {
             $errors[] = "❌ Максимальний розмір файлу — 5 МБ.";
+        } elseif (!$imgInfo || !isset($allowedTypes[$imgInfo[2]])) {
+            $errors[] = "❌ Дозволено лише зображення JPG, PNG або WEBP.";
+        } else {
+            $photoExt = $allowedTypes[$imgInfo[2]];
         }
     }
 
@@ -80,32 +82,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($errors)) {
             'Telegram' => $telegram,
         ];
 
+        // 🔽 Збереження фото під випадковим ім'ям (не з ПІБ — його не можна вгадати)
+        $formName = time() . '_' . bin2hex(random_bytes(8));
+        $photoFilename = $formName . '.' . $photoExt;
+        if (!move_uploaded_file($_FILES['photo']['tmp_name'], $photoDir . '/' . $photoFilename)) {
+            $errors[] = "❌ Не вдалося зберегти фото.";
+        }
+    }
+
+    if (empty($errors)) {
+        $formData['_photo'] = $photoFilename;
+
         // 🔽 Збереження анкети
-        $formName = time() . '_' . bin2hex(random_bytes(4));
-        $filename = $formDir . '/' . $formName . '.json';
-        file_put_contents($filename, json_encode($formData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-
-// 🔽 Збереження фото з ПІБ як назвою
-$ext = pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION);
-$cleanName = preg_replace('/[^а-яА-ЯіїєґІЇЄҐa-zA-Z0-9\s]/u', '', $name);
-$cleanName = preg_replace('/\s+/', '_', trim($cleanName));
-$photoFilename = $cleanName . '.' . $ext;
-$photoPath = $photoDir . '/' . $photoFilename;
-
-// Якщо файл з таким ім’ям існує — додаємо індекс
-$i = 1;
-while (file_exists($photoPath)) {
-    $photoFilename = $cleanName . "_$i." . $ext;
-    $photoPath = $photoDir . '/' . $photoFilename;
-    $i++;
-}
-
-move_uploaded_file($_FILES['photo']['tmp_name'], $photoPath);
-
+        file_put_contents($formDir . '/' . $formName . '.json',
+            json_encode($formData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
 
         // Оновлення часу
         $times[$ip] = time();
-        file_put_contents($timeFile, json_encode($times));
+        file_put_contents($timeFile, json_encode($times), LOCK_EX);
 
         header("Location: thank.php");
         exit;

@@ -11,7 +11,7 @@
     * Перегляд локальних файлів
     * Завантаження файлів
     * Вихід з облікового запису
-  * **Адміністратор** (пароль: `admin`):
+  * **Адміністратор** (пароль задається у `inc/config.php`):
 
     * Усі можливості користувача
     * Завантаження нових файлів
@@ -48,7 +48,7 @@
 
 1. **Вимоги:**
 
-   * PHP 7.0 або вище
+   * PHP 8.0 або вище
    * Веб-сервер (Apache, Nginx тощо)
    * Внутрішня або локальна мережа (рекомендовано)
 
@@ -68,13 +68,31 @@
    * Додайте або змініть IP-адреси в `banned.txt`
    * Налаштуйте правила фільтрації в `global_filter.php`
 
+## 🛡️ Налаштування безпеки (обов’язково)
+
+1. **Пароль адміністратора.** Скопіюйте `inc/config.example.php` у `inc/config.php` і вставте хеш:
+   ```bash
+   php -r "echo password_hash('ВАШ_НАДІЙНИЙ_ПАРОЛЬ', PASSWORD_DEFAULT), PHP_EOL;"
+   ```
+   Поки `inc/config.php` немає, вхід адміністратора вимкнено.
+2. **Закриття службових каталогів.** `data/`, `users/`, `anon_forms/`, `anon_photos/`, `logs/`, `bans/`, `inc/`
+   не повинні бути доступні з браузера. Для Apache це роблять файли `.htaccess` (потрібен `AllowOverride All`).
+   Для **nginx** `.htaccess` не працює — додайте у конфіг:
+   ```nginx
+   location ~ ^/(.*/)?(data|users|anon_forms|anon_photos|logs|bans|inc)(/|$) { deny all; }
+   location ~ /\. { deny all; }
+   location ~ \.(json|txt|pass|log|iplog|md)$ { deny all; }
+   ```
+3. Паролі користувачів зберігаються як хеші (`password_hash`). Старі паролі у відкритому вигляді
+   автоматично перетворюються на хеш при першому вході.
+
 ## 🧪 Як користуватися
 
 * Перейдіть за адресою (наприклад: `http://localhost/FDSK/`)
 * Увійдіть з обліковими даними:
 
   * Користувач: `user` / Пароль: `12345`
-  * Адмін: `admin` / Пароль: `admin`
+  * Адмін: пароль, хеш якого вказано в `inc/config.php`
 * Користуйтеся можливостями відповідно до вашої ролі
 
 ## 📄 Ліцензія
@@ -96,7 +114,7 @@
     * View available files
     * Download files
     * Log out
-  * **Administrator** (password: `admin`):
+  * **Administrator** (password set in `inc/config.php`):
 
     * All user permissions
     * Upload new files
@@ -134,7 +152,7 @@
 
 1. **Requirements:**
 
-   * PHP 7.0 or newer
+   * PHP 8.0 or newer
    * Web server (e.g., Apache, Nginx)
    * Local or internal network (recommended)
 
@@ -154,13 +172,25 @@
    * Edit `banned.txt` to block specific IP addresses
    * Adjust file upload rules in `global_filter.php`
 
+## 🛡️ Security setup (required)
+
+1. **Admin password.** Copy `inc/config.example.php` to `inc/config.php` and paste the hash:
+   ```bash
+   php -r "echo password_hash('YOUR_STRONG_PASSWORD', PASSWORD_DEFAULT), PHP_EOL;"
+   ```
+   Admin login is disabled until `inc/config.php` exists.
+2. **Block service directories.** `data/`, `users/`, `anon_forms/`, `anon_photos/`, `logs/`, `bans/`, `inc/`
+   must not be reachable from the browser. On Apache the `.htaccess` files handle this (`AllowOverride All` is required).
+   On **nginx** `.htaccess` is ignored — add the `location ... { deny all; }` rules shown in the Ukrainian section above.
+3. User passwords are stored as hashes (`password_hash`); legacy plaintext passwords are rehashed on first login.
+
 ## 🧪 Usage
 
 * Open your browser and go to `http://localhost/FDSK/` (or your server address)
 * Log in using the provided credentials:
 
   * User: `user` / Password: `12345`
-  * Admin: `admin` / Password: `admin`
+  * Admin: the password whose hash is set in `inc/config.php`
 * Use the interface according to your role to manage or access files
 
 ## 📄 License

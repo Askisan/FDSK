@@ -1,0 +1,7 @@
+inc/config.php
+data/
+anon_forms/
+anon_photos/
+logs/
+bans/
+anon_times.json
