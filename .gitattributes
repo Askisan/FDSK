@@ -1,0 +1,5 @@
+# Не включати в архів релізу (для хостингу)
+docs/ export-ignore
+README.en.md export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore

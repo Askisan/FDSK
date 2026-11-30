@@ -1,168 +1,60 @@
-# FDSK – DSK Secure File Server
+<p align="center"><img src="assets/favicon.svg" width="72" alt=""></p>
 
-**FDSK** (DSK Secure File Server) — це захищений веб-сервер для локального зберігання та обміну файлами з розмежуванням прав доступу. Проєкт розроблений на PHP і призначений для використання у внутрішніх мережах, де важлива простота, безпека та контроль доступу.
+<h1 align="center">FDSK — захищене файлове сховище</h1>
 
-## 🔐 Можливості
+<p align="center"><b>Українська</b> · <a href="README.en.md">English</a></p>
 
-* **Ролі доступу:**
+FDSK — закрите файлове сховище на PHP для **звичайного хостингу** (без VPS, без Composer, без сторонніх сервісів).
+Користувачі входять **лише апаратним FIDO2-ключем**, адміністратор — паролем і кодом 2FA. Доступ видається через заявку з перевіркою, як у військових системах.
 
-  * **Користувач** (пароль: `12345`):
+![Вхід](docs/screenshots/login.png)
 
-    * Перегляд локальних файлів
-    * Завантаження файлів
-    * Вихід з облікового запису
-  * **Адміністратор** (пароль: `admin`):
+## Можливості
 
-    * Усі можливості користувача
-    * Завантаження нових файлів
-    * Видалення існуючих файлів
-    * Зміна паролів користувачів
-    * Перегляд та керування анонімними формами
+| | |
+|---|---|
+| 🔑 **Вхід FIDO2** | YubiKey, Token2, Feitian та інші ключі FIDO2 з PIN-кодом. Паролів у користувачів немає. |
+| 🛡️ **Адміністратор** | Секретна адреса входу + пароль + TOTP (Google Authenticator, Aegis, 2FAS) + одноразові резервні коди. |
+| 📝 **Заявки** | Анкета з фото військового квитка → перевірка модератором/адміністратором → FIDO-ключ поштою → реєстрація ключа → доступ. |
+| 👥 **Модератори** | Відповідальні бачать заявки й користувачів лише своєї команди. Заявка прив’язується до модератора автоматично за телефоном. |
+| ⚠️ **Випадкові реєстрації** | Якщо телефон відповідального не збігся з жодним модератором — заявка підсвічується і видаляється через 7 днів. |
+| 🗂 **Папки з правами** | Доступ усім, команді модератора або окремим людям. |
+| 🔒 **Шифрування** | Файли, анкети, фото й контакти зберігаються зашифрованими (XChaCha20-Poly1305). |
+| ⏏️ **Контроль завантажень** | Завантаження обривається, якщо користувач закрив сторінку, вийшов, заблокований або сесію завершено. |
+| ⏱ **Бездіяльність** | Через 10 хв без дій сесія призупиняється. Завантаження тривають ще 20 хв — якщо за цей час увійти з ключем, вони не перериваються. |
+| 📢 **Оголошення** | Повідомлення для авторизованих користувачів за розкладом; ті, хто онлайн, бачать їх без перезавантаження. |
+| 📜 **Контроль** | Журнал дій, онлайн-сесії з примусовим завершенням, бани IP, автоматичний бан за перебір. |
+| 🌐 **Дві мови** | Українська та англійська, перемикач в інтерфейсі. |
+| 🔗 **Адреси без розширення** | `/login`, `/files`, `/admin/users` (за наявності mod_rewrite; інакше — `index.php?r=...`). |
 
-* **Анонімна передача файлів:**
+## Швидке встановлення
 
-  * Можливість надсилати файли без авторизації через `anon_form.php`
-  * Перегляд усіх надісланих анонімних форм у `anon_list.php`
+**Потрібно:** PHP 8.0+ з `pdo_sqlite`, `sodium`, `openssl`, `mbstring` (бажано `gd`), HTTPS, Apache/LiteSpeed (для nginx — [правила](docs/uk/INSTALL.md#nginx)).
 
-* **Безпека:**
+1. Завантажте архів із [Releases](../../releases) і розпакуйте в каталог сайту.
+2. Відкрийте `https://ваш-сайт/install`.
+3. Введіть код із файлу `app/install.key` (відкрийте його у файловому менеджері хостингу).
+4. Заповніть дані адміністратора, відскануйте QR-код у додатку 2FA.
+5. Збережіть секретну адресу входу та резервні коди.
 
-  * Система фільтрації файлів (`global_filter.php`)
-  * Блокування IP-адрес та користувачів (`banned.php`, `banned.txt`)
-  * Сесії та базова авторизація без використання бази даних
+Докладно: **[Встановлення](docs/uk/INSTALL.md)**.
 
-## 📂 Структура
+## Документація
 
-* `index.php` — сторінка входу
-* `upload.php` — завантаження файлів (тільки для адміністратора)
-* `download.php` — завантаження файлів
-* `admin_panel.php` — адмін-панель
-* `manage_users.php` — керування обліковими записами
-* `anon_form.php` — форма для анонімного завантаження
-* `anon_list.php` — список анонімних завантажень
-* `banned.php` / `banned.txt` — система блокування
-* `global_filter.php` — фільтрація потенційно шкідливих файлів
-* `style.css` — стилі інтерфейсу
-* `bg.js` — візуальні ефекти (фон та анімації)
+- [Встановлення та оновлення](docs/uk/INSTALL.md)
+- [Інструкція адміністратора](docs/uk/ADMIN.md)
+- [Інструкція модератора](docs/uk/MODERATOR.md)
+- [Інструкція користувача](docs/uk/USER.md)
+- [Безпека: як це працює](docs/uk/SECURITY.md)
 
-## ⚙️ Встановлення
+## Скриншоти
 
-1. **Вимоги:**
+| Огляд адміністратора | Заявка |
+|---|---|
+| ![](docs/screenshots/overview.png) | ![](docs/screenshots/application.png) |
+| **Файли** | **Папки та права** |
+| ![](docs/screenshots/files.png) | ![](docs/screenshots/folders.png) |
 
-   * PHP 7.0 або вище
-   * Веб-сервер (Apache, Nginx тощо)
-   * Внутрішня або локальна мережа (рекомендовано)
+## Ліцензія
 
-2. **Кроки:**
-
-   * Склонуйте репозиторій:
-
-     ```bash
-     git clone https://github.com/Askisan/FDSK.git
-     ```
-   * Перенесіть файли до веб-каталогу вашого сервера
-   * Надайте права на запис/читання, якщо потрібно
-
-3. **Налаштування:**
-
-   * За потреби змініть паролі у відповідних файлах
-   * Додайте або змініть IP-адреси в `banned.txt`
-   * Налаштуйте правила фільтрації в `global_filter.php`
-
-## 🧪 Як користуватися
-
-* Перейдіть за адресою (наприклад: `http://localhost/FDSK/`)
-* Увійдіть з обліковими даними:
-
-  * Користувач: `user` / Пароль: `12345`
-  * Адмін: `admin` / Пароль: `admin`
-* Користуйтеся можливостями відповідно до вашої ролі
-
-## 📄 Ліцензія
-
-Цей проєкт поширюється за ліцензією [GNU GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Ви можете вільно використовувати, змінювати та розповсюджувати програму відповідно до умов ліцензії.
-
----
-
-# FDSK – DSK Secure File Server
-
-**FDSK** (DSK Secure File Server) is a secure local web server for storing and managing files with role-based access control. This PHP-based project is designed for internal or private networks where simplicity, safety, and access control are required.
-
-## 🔐 Features
-
-* **Access Roles:**
-
-  * **User** (password: `12345`):
-
-    * View available files
-    * Download files
-    * Log out
-  * **Administrator** (password: `admin`):
-
-    * All user permissions
-    * Upload new files
-    * Delete existing files
-    * Change user and admin passwords
-    * View and manage anonymous submissions
-
-* **Anonymous Uploads:**
-
-  * Upload files without logging in via `anon_form.php`
-  * View anonymous uploads via `anon_list.php`
-
-* **Security:**
-
-  * File filtering via `global_filter.php`
-  * IP/user banning system (`banned.php`, `banned.txt`)
-  * Session handling and simple password authentication
-  * No database required
-
-## 📂 Project Structure
-
-* `index.php` — login screen
-* `upload.php` — upload files (admin only)
-* `download.php` — file downloads
-* `admin_panel.php` — admin dashboard
-* `manage_users.php` — user management
-* `anon_form.php` — anonymous upload form
-* `anon_list.php` — list of anonymous files
-* `banned.php` / `banned.txt` — banned IP list and logic
-* `global_filter.php` — file type filtering
-* `style.css` — UI styling
-* `bg.js` — visual effects for background and transitions
-
-## ⚙️ Installation
-
-1. **Requirements:**
-
-   * PHP 7.0 or newer
-   * Web server (e.g., Apache, Nginx)
-   * Local or internal network (recommended)
-
-2. **Steps:**
-
-   * Clone the repository:
-
-     ```bash
-     git clone https://github.com/Askisan/FDSK.git
-     ```
-   * Move the contents to your web server’s root directory
-   * Ensure proper read/write permissions are set
-
-3. **Configuration:**
-
-   * Update login credentials if needed
-   * Edit `banned.txt` to block specific IP addresses
-   * Adjust file upload rules in `global_filter.php`
-
-## 🧪 Usage
-
-* Open your browser and go to `http://localhost/FDSK/` (or your server address)
-* Log in using the provided credentials:
-
-  * User: `user` / Password: `12345`
-  * Admin: `admin` / Password: `admin`
-* Use the interface according to your role to manage or access files
-
-## 📄 License
-
-This project is licensed under the [GNU GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). You are free to use, modify, and distribute the software in compliance with the license terms.
+[GNU GPL-3.0](LICENSE). Бібліотека QR-кодів `assets/qrcode.js` — © Kazuhiko Arase, MIT.

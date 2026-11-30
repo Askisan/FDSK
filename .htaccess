@@ -1,0 +1,40 @@
+# FDSK — доступ із браузера лише до index.php, install.php та assets/.
+Options -Indexes
+DirectoryIndex index.php
+ServerSignature Off
+
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_flag session.use_strict_mode On
+</IfModule>
+
+# Адреси без розширення: /login, /files, /admin/users ...
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # службові каталоги та приховані файли — 404
+    RewriteRule (^|/)(app|fdsk_storage)(/|$) - [R=404,L]
+    RewriteRule (^|/)\. - [R=404,L]
+    RewriteRule ^install$ install.php [L]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+# Без mod_rewrite: службові каталоги все одно закриті
+<IfModule !mod_rewrite.c>
+    RedirectMatch 404 ^/(.*/)?(app|fdsk_storage)(/.*)?$
+    RedirectMatch 404 /\.
+</IfModule>
+
+# Усі PHP-файли, крім точок входу
+<FilesMatch "\.(php|phtml|phar|inc)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^(index|install)\.php$">
+    Require all granted
+</FilesMatch>
+
+# Службові формати
+<FilesMatch "\.(md|sqlite|sqlite-wal|sqlite-shm|db|log|key|txt|json|tmp|bak)$">
+    Require all denied
+</FilesMatch>
