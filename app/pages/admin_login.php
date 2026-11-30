@@ -10,7 +10,7 @@ function page_admin_login(): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ip = client_ip();
         if (rate_count("login:$ip", 900) >= setting_int('login_max_attempts')) {
-            $error = 'Забагато спроб. Спробуйте пізніше.';
+            $error = t('Забагато спроб. Спробуйте пізніше.');
         } else {
             $login = mb_substr(post('login'), 0, 64);
             $pass = (string)($_POST['password'] ?? '');
@@ -21,7 +21,7 @@ function page_admin_login(): void {
             $passOk = password_verify($pass, $hash);
             $ok = false;
             if ($u && (int)$u['locked_until'] > time()) {
-                $error = 'Обліковий запис тимчасово заблоковано після невдалих спроб.';
+                $error = t('Обліковий запис тимчасово заблоковано після невдалих спроб.');
             } elseif ($u && $passOk) {
                 $secret = dec_str($u['totp_secret_enc'], 'totp');
                 $step = $secret ? totp_verify($secret, $code, (int)$u['totp_last_step']) : null;
@@ -29,7 +29,7 @@ function page_admin_login(): void {
                     q('UPDATE users SET totp_last_step = ? WHERE id = ?', [$step, $u['id']]);
                     $ok = true;
                 } elseif (admin_use_recovery_code($u, $code)) {
-                    audit('recovery_code_used', 'Використано резервний код', $u);
+                    audit('recovery_code_used', '', $u);
                     $ok = true;
                 }
             }
@@ -45,22 +45,26 @@ function page_admin_login(): void {
                     $n = (int)$u['failed_logins'] + 1;
                     q('UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?', [$n % 10, $n >= 10 ? time() + 1800 : (int)$u['locked_until'], $u['id']]);
                 }
-                login_failed('admin', 'логін «' . $login . '»');
-                $error = 'Невірні дані для входу.';
+                login_failed('admin', 'login «' . $login . '»');
+                $error = t('Невірні дані для входу.');
             }
         }
     }
-    render_page_start('Адміністратор');
+    render_page_start(t('Адміністратор'));
     ?>
-    <div class="card narrow">
-        <h1>🛡️ Вхід адміністратора</h1>
-        <?php if ($error): ?><div class="flash flash-err"><?= h($error) ?></div><?php endif; ?>
-        <form method="post" autocomplete="off">
-            <label>Логін<input type="text" name="login" required maxlength="64" autocomplete="username"></label>
-            <label>Пароль<input type="password" name="password" required autocomplete="current-password"></label>
-            <label>Код з додатку (6 цифр) або резервний код<input type="text" name="code" required maxlength="20" inputmode="numeric" autocomplete="one-time-code"></label>
-            <button type="submit" class="btn primary wide">Увійти</button>
-        </form>
+    <div class="auth-wrap">
+        <div class="card auth">
+            <div class="auth-icon admin"><?= icon('shield') ?></div>
+            <h1><?= h(t('Вхід адміністратора')) ?></h1>
+            <p class="sub"><?= h(t('Пароль і одноразовий код із додатку-автентифікатора.')) ?></p>
+            <?php if ($error): ?><div class="flash flash-err"><?= icon('alert') ?><span><?= h($error) ?></span></div><?php endif; ?>
+            <form method="post" autocomplete="off">
+                <label><?= h(t('Логін')) ?><input type="text" name="login" required maxlength="64" autocomplete="username"></label>
+                <label><?= h(t('Пароль')) ?><input type="password" name="password" required autocomplete="current-password"></label>
+                <label><?= h(t('Код з додатку (6 цифр) або резервний код')) ?><input type="text" name="code" required maxlength="20" inputmode="numeric" autocomplete="one-time-code" class="mono otp"></label>
+                <button type="submit" class="btn primary wide lg"><?= icon('lock') ?><?= h(t('Увійти')) ?></button>
+            </form>
+        </div>
     </div>
     <?php
     render_page_end();

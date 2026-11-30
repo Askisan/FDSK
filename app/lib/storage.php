@@ -23,10 +23,10 @@ function sanitize_filename(string $name): string {
 
 function store_uploaded_file(array $f, int $folderId, string $description, int $userId): array {
     if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
-        throw new RuntimeException('Файл не завантажено (код помилки ' . (int)($f['error'] ?? -1) . ').');
+        throw new RuntimeException(t('Файл не завантажено (код помилки {0}).', (int)($f['error'] ?? -1)));
     }
     $max = max(1, setting_int('max_upload_mb')) * 1048576;
-    if ($f['size'] > $max) throw new RuntimeException('Файл завеликий.');
+    if ($f['size'] > $max) throw new RuntimeException(t('Файл завеликий.'));
     $stored = bin2hex(random_bytes(24));
     $sha = encrypt_file($f['tmp_name'], file_path($stored), file_aad($stored));
     @unlink($f['tmp_name']);
@@ -79,10 +79,10 @@ function folder_access_list(int $folderId): array {
 }
 
 function folder_access_label(array $a): string {
-    if ($a['kind'] === 'all') return 'Усі користувачі';
+    if ($a['kind'] === 'all') return t('Усі користувачі');
     $u = q1('SELECT login, display_name FROM users WHERE id = ?', [$a['ref_id']]);
     $name = $u ? ($u['display_name'] ?: $u['login']) . ' (' . $u['login'] . ')' : '#' . $a['ref_id'];
-    return $a['kind'] === 'team' ? 'Команда: ' . $name : 'Користувач: ' . $name;
+    return $a['kind'] === 'team' ? t('Команда: {0}', $name) : t('Користувач: {0}', $name);
 }
 
 function storage_usage(): int {

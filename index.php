@@ -1,49 +1,58 @@
 <?php
-// FDSK v2 — захищене файлове сховище. Єдина точка входу.
+// FDSK — захищене файлове сховище. Єдина точка входу.
 define('FDSK', true);
-require __DIR__ . '/app/bootstrap.php';
 
-$route = is_string($_GET['r'] ?? null) ? $_GET['r'] : '';
+// Перевірка mod_rewrite для майстра встановлення (до завантаження конфігурації)
+if (str_ends_with((string)parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/fdsk-rewrite-check')) {
+    header('Content-Type: text/plain');
+    exit('FDSK-REWRITE-OK');
+}
+
+require __DIR__ . '/app/bootstrap.php';
 
 $routes = [
     // публічні
     'login' => ['public', 'page_login'],
-    'login_begin' => ['public', 'api_login_begin'],
-    'login_finish' => ['public', 'api_login_finish'],
+    'login/begin' => ['public', 'api_login_begin'],
+    'login/finish' => ['public', 'api_login_finish'],
     'apply' => ['public', 'page_apply'],
     'status' => ['public', 'page_status'],
     'logout' => ['public', 'action_logout'],
     'heartbeat' => ['public', 'api_heartbeat'],
     'leave' => ['public', 'api_leave'],
+    'lang' => ['public', 'action_lang'],
     // користувачі
     'files' => ['files', 'page_files'],
     'download' => ['files', 'action_download'],
-    // модератори та адміністратор
-    'mod_apps' => ['mod', 'page_mod_apps'],
-    'mod_users' => ['mod', 'page_mod_users'],
-    'mod_user_action' => ['mod', 'action_mod_user'],
-    'app' => ['mod', 'page_app'],
-    'app_action' => ['mod', 'action_app'],
-    'app_photo' => ['mod', 'action_app_photo'],
+    // модератор
+    'team/apps' => ['mod', 'page_mod_apps'],
+    'team/users' => ['mod', 'page_mod_users'],
+    'team/user-action' => ['mod', 'action_mod_user'],
+    // модератор і адміністратор
+    'application' => ['mod', 'page_app'],
+    'application/action' => ['mod', 'action_app'],
+    'application/photo' => ['mod', 'action_app_photo'],
     // адміністратор
     'admin' => ['admin', 'page_admin'],
-    'admin_apps' => ['admin', 'page_admin_apps'],
-    'admin_users' => ['admin_users', 'page_admin_users'],
-    'admin_user' => ['admin_users', 'page_admin_user'],
-    'admin_user_new' => ['admin_users', 'page_admin_user_new'],
-    'admin_user_action' => ['admin_users', 'action_admin_user'],
-    'key_begin' => ['admin_users', 'api_key_begin'],
-    'key_finish' => ['admin_users', 'api_key_finish'],
-    'admin_folders' => ['admin_files', 'page_admin_folders'],
-    'admin_folder' => ['admin_files', 'page_admin_folder'],
-    'admin_folder_action' => ['admin_files', 'action_admin_folder'],
-    'admin_online' => ['admin', 'page_admin_online'],
-    'admin_audit' => ['admin', 'page_admin_audit'],
-    'admin_bans' => ['admin', 'page_admin_bans'],
-    'admin_announce' => ['admin', 'page_admin_announce'],
-    'admin_settings' => ['admin', 'page_admin_settings'],
-    'admin_security' => ['admin', 'page_admin_security'],
+    'admin/apps' => ['admin', 'page_admin_apps'],
+    'admin/users' => ['admin_users', 'page_admin_users'],
+    'admin/user' => ['admin_users', 'page_admin_user'],
+    'admin/user/new' => ['admin_users', 'page_admin_user_new'],
+    'admin/user/action' => ['admin_users', 'action_admin_user'],
+    'admin/key/begin' => ['admin_users', 'api_key_begin'],
+    'admin/key/finish' => ['admin_users', 'api_key_finish'],
+    'admin/folders' => ['admin_files', 'page_admin_folders'],
+    'admin/folder' => ['admin_files', 'page_admin_folder'],
+    'admin/folder/action' => ['admin_files', 'action_admin_folder'],
+    'admin/online' => ['admin', 'page_admin_online'],
+    'admin/audit' => ['admin', 'page_admin_audit'],
+    'admin/bans' => ['admin', 'page_admin_bans'],
+    'admin/announcements' => ['admin', 'page_admin_announce'],
+    'admin/settings' => ['admin', 'page_admin_settings'],
+    'admin/security' => ['admin', 'page_admin_security'],
 ];
+
+$route = current_route();
 
 // Секретна адреса входу адміністратора (згенерована під час встановлення)
 if ($route !== '' && hash_equals('adm-' . cfg('admin_slug'), $route)) {
@@ -57,8 +66,7 @@ if ($route === '') {
 }
 
 if (!isset($routes[$route])) {
-    http_response_code(404);
-    exit('404');
+    error_page(404, t('Сторінку не знайдено.'));
 }
 
 [$file, $fn] = $routes[$route];

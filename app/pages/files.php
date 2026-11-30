@@ -1,45 +1,51 @@
 <?php
 defined('FDSK') || exit;
 
+function file_ext_badge(string $name): string {
+    $ext = strtoupper(pathinfo($name, PATHINFO_EXTENSION));
+    return '<span class="ext">' . h($ext !== '' ? mb_substr($ext, 0, 4) : 'FILE') . '</span>';
+}
+
 function page_files(): void {
     $u = require_login();
     session_touch(true);
     $folders = folders_for_user($u);
     $current = (int)($_GET['f'] ?? ($folders[0]['id'] ?? 0));
-    if ($current && !user_can_folder($u, $current)) error_page(403, 'Немає доступу до цієї папки.');
+    if ($current && !user_can_folder($u, $current)) error_page(403, t('Немає доступу до цієї папки.'));
     $files = $current ? q('SELECT * FROM files WHERE folder_id = ? ORDER BY name', [$current])->fetchAll() : [];
-    render_page_start('Файли', 'files');
+    $counts = array_column(q('SELECT folder_id, COUNT(*) AS n FROM files GROUP BY folder_id')->fetchAll(), 'n', 'folder_id');
+    render_page_start(t('Файли'), 'files');
+    page_header(t('Файли'), 'folder', h(t('Вітаємо, {0}!', $u['display_name'] ?: $u['login'])));
+    if (!$folders) {
+        echo '<div class="card">' . empty_state('folder', t('Вам ще не відкрито доступ до жодної папки.')) . '</div>';
+        render_page_end();
+        return;
+    }
+    $folder = q1('SELECT * FROM folders WHERE id = ?', [$current]);
     ?>
-    <div class="layout">
-        <aside class="card side">
-            <h3>Папки</h3>
-            <?php if (!$folders): ?><p class="muted">Вам ще не відкрито доступ до жодної папки.</p><?php endif; ?>
-            <ul class="folders">
-                <?php foreach ($folders as $f): ?>
-                    <li><a href="<?= h(url('files', ['f' => $f['id']])) ?>" class="<?= (int)$f['id'] === $current ? 'active' : '' ?>">🗂 <?= h($f['name']) ?></a></li>
+    <div class="files-layout">
+        <nav class="folder-list card">
+            <?php foreach ($folders as $f): ?>
+                <a href="<?= h(url('files', ['f' => $f['id']])) ?>" class="<?= (int)$f['id'] === $current ? 'active' : '' ?>"><?= icon('folder') ?><span><?= h($f['name']) ?></span><small><?= (int)($counts[$f['id']] ?? 0) ?></small></a>
+            <?php endforeach; ?>
+        </nav>
+        <section class="card grow">
+            <h2><?= h($folder['name']) ?></h2>
+            <?php if ($folder['description'] !== ''): ?><p class="sub"><?= nl2br(h($folder['description'])) ?></p><?php endif; ?>
+            <div class="hint"><?= icon('info') ?><span><?= h(t('Завантаження перерветься, якщо ви закриєте сторінку або вийдете. Після {0} хв бездіяльності потрібно знову увійти з ключем протягом {1} хв — інакше завантаження буде перервано.', setting_int('session_idle_min'), setting_int('reauth_window_min'))) ?></span></div>
+            <?php if (!$files): ?><?= empty_state('file', t('Папка порожня.')) ?><?php else: ?>
+            <ul class="file-rows">
+                <?php foreach ($files as $file): ?>
+                    <li>
+                        <?= file_ext_badge($file['name']) ?>
+                        <div class="fmeta"><b><?= h($file['name']) ?></b>
+                            <small><?= h(fmt_size((int)$file['size'])) ?> · <?= h(fmt_time((int)$file['created_at'])) ?></small>
+                            <?php if ($file['description'] !== ''): ?><small class="desc"><?= h($file['description']) ?></small><?php endif; ?>
+                        </div>
+                        <a class="btn primary" href="<?= h(url('download', ['id' => $file['id']])) ?>" download><?= icon('download') ?><span class="hide-sm"><?= h(t('Завантажити')) ?></span></a>
+                    </li>
                 <?php endforeach; ?>
             </ul>
-        </aside>
-        <section class="card grow">
-            <?php if ($current): $folder = q1('SELECT * FROM folders WHERE id = ?', [$current]); ?>
-                <h2>🗂 <?= h($folder['name']) ?></h2>
-                <?php if ($folder['description'] !== ''): ?><p class="muted"><?= nl2br(h($folder['description'])) ?></p><?php endif; ?>
-                <p class="hint">⚠️ Завантаження перерветься, якщо ви закриєте цю сторінку, вийдете із системи або сесію буде завершено.</p>
-                <?php if (!$files): ?><p class="muted">Папка порожня.</p><?php else: ?>
-                <table class="tbl">
-                    <thead><tr><th>Файл</th><th>Розмір</th><th>Додано</th><th></th></tr></thead>
-                    <tbody>
-                    <?php foreach ($files as $file): ?>
-                        <tr>
-                            <td><b><?= h($file['name']) ?></b><?php if ($file['description'] !== ''): ?><div class="muted small"><?= nl2br(h($file['description'])) ?></div><?php endif; ?></td>
-                            <td><?= h(fmt_size((int)$file['size'])) ?></td>
-                            <td><?= h(fmt_time((int)$file['created_at'])) ?></td>
-                            <td><a class="btn small" href="<?= h(url('download', ['id' => $file['id']])) ?>" download>⬇️ Завантажити</a></td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
-                <?php endif; ?>
             <?php endif; ?>
         </section>
     </div>
@@ -48,30 +54,29 @@ function page_files(): void {
 }
 
 /**
- * Потокова видача файлу. Перед кожним блоком (1 МіБ) перевіряється, що:
- *   — сесія не завершена (вихід, примусове завершення адміністратором, блокування);
- *   — сторінка сайту відкрита (heartbeat не старший за download_grace_s);
- *   — користувач не пішов із сайту;
- *   — з'єднання з браузером не обірване.
- * Якщо умова порушена — передачу обривають.
+ * Потокова видача файлу. Перед кожним блоком (1 МіБ) перевіряється download_allowed():
+ *   — сесію не завершено (вихід, примусове завершення, блокування);
+ *   — сторінка сайту відкрита (heartbeat не старший за download_grace_s), користувач не пішов із сайту;
+ *   — після бездіяльності (session_idle_min) завантаження триває ще reauth_window_min хвилин;
+ *     якщо за цей час користувач увійшов знову — продовжується без обриву.
  */
 function action_download(): void {
     $u = require_login();
     $file = q1('SELECT * FROM files WHERE id = ?', [(int)($_GET['id'] ?? 0)]);
     if (!$file || !user_can_folder($u, (int)$file['folder_id'])) {
-        audit('download_denied', 'Файл #' . (int)($_GET['id'] ?? 0));
-        error_page(404, 'Файл не знайдено.');
+        audit('download_denied', '#' . (int)($_GET['id'] ?? 0));
+        error_page(404, t('Файл не знайдено.'));
     }
     $sid = current_session()['id'];
     session_touch(true);
     $path = file_path($file['stored_name']);
-    if (!is_file($path)) error_page(404, 'Файл відсутній у сховищі.');
+    if (!is_file($path)) error_page(404, t('Файл відсутній у сховищі.'));
 
     audit('download_start', '#' . $file['id'] . ' ' . $file['name']);
     q('UPDATE files SET downloads = downloads + 1 WHERE id = ?', [$file['id']]);
 
     @set_time_limit(0);
-    ignore_user_abort(true); // самі контролюємо обрив, щоб записати його в журнал
+    ignore_user_abort(true);
     while (ob_get_level() > 0) ob_end_clean();
     $ascii = preg_replace('/[^\x20-\x7E]/', '_', str_replace(['"', '\\'], '', $file['name']));
     header('Content-Type: application/octet-stream');
@@ -84,11 +89,8 @@ function action_download(): void {
     $sent = 0;
     $reason = '';
     $ok = decrypt_file($path, file_aad($file['stored_name']), function (string $chunk) use ($sid, $grace, &$sent, &$reason) {
-        if (connection_aborted()) { $reason = 'з’єднання обірване'; return false; }
-        $s = q1('SELECT * FROM sessions WHERE id = ?', [$sid]);
-        if (!$s || !session_row_valid($s, $grace)) { $reason = 'сесію завершено або сторінку закрито'; return false; }
-        $usr = q1('SELECT * FROM users WHERE id = ?', [$s['user_id']]);
-        if (!$usr || !user_can_login($usr)) { $reason = 'обліковий запис заблоковано'; return false; }
+        if (connection_aborted()) { $reason = 'connection closed'; return false; }
+        if (!download_allowed($sid, $grace)) { $reason = 'session ended / page closed / no re-login'; return false; }
         echo $chunk;
         flush();
         $sent += strlen($chunk);
@@ -97,7 +99,7 @@ function action_download(): void {
     if ($ok) {
         audit('download_done', '#' . $file['id'] . ' ' . $file['name']);
     } else {
-        audit('download_aborted', '#' . $file['id'] . ' ' . $file['name'] . ' — ' . ($reason ?: 'помилка розшифрування') . ', передано ' . fmt_size($sent));
+        audit('download_aborted', '#' . $file['id'] . ' ' . $file['name'] . ' — ' . ($reason ?: 'decrypt error') . ', ' . fmt_size($sent));
     }
     exit;
 }

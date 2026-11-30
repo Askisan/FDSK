@@ -17,6 +17,7 @@ if (!is_file($cfgFile)) {
 $GLOBALS['FDSK_CFG'] = require $cfgFile;
 
 require_once __DIR__ . '/lib/util.php';
+require_once __DIR__ . '/lib/i18n.php';
 require_once __DIR__ . '/lib/db.php';
 require_once __DIR__ . '/lib/crypto.php';
 require_once __DIR__ . '/lib/security.php';
@@ -33,13 +34,14 @@ set_exception_handler(function (Throwable $e) {
     error_log('[FDSK] ' . get_class($e) . ': ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
     if (!headers_sent()) http_response_code(500);
     if (is_json_request()) {
-        json_out(['ok' => false, 'error' => 'Внутрішня помилка сервера.'], 500);
+        json_out(['ok' => false, 'error' => t('Внутрішня помилка сервера.')], 500);
     }
-    echo '<!doctype html><meta charset="utf-8"><title>Помилка</title><p>Внутрішня помилка сервера. Спробуйте пізніше.</p>';
+    echo '<!doctype html><meta charset="utf-8"><title>Error</title><p>' . h(t('Внутрішня помилка сервера. Спробуйте пізніше.')) . '</p>';
     exit;
 });
 
 send_security_headers();
+if (setting('schema_version') !== '2') { db_migrate(); setting_set('schema_version', '2'); }
 enforce_https();
 check_ip_ban();
 maintenance_cleanup();

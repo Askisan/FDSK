@@ -17,33 +17,68 @@ function cookie_opts(int $expires = 0): array {
     return ['expires' => $expires, 'path' => '/', 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict'];
 }
 
-function session_row_valid(array $s, ?int $heartbeatGrace = null): bool {
+/**
+ * Стан серверної сесії:
+ *   active     — звичайна робота;
+ *   idle       — користувач бездіяв session_idle_min хвилин: інтерфейс закрито, але завантаження,
+ *                що вже йдуть, тривають ще reauth_window_min хвилин — за цей час треба знову увійти з ключем;
+ *   superseded — після бездіяльності користувач увійшов знову (нова сесія успадковує завантаження);
+ *   ended      — вихід, примусове завершення, сторінку закрито / пішов із сайту, сплив час.
+ */
+function session_state(array $s, ?int $heartbeatGrace = null): string {
     $now = time();
-    if ((int)$s['revoked'] === 1) return false;
+    if ((int)$s['revoked'] === 1) return 'ended';
+    if (!empty($s['superseded_by'])) return 'superseded';
     $hb = $heartbeatGrace ?? max(30, setting_int('heartbeat_grace_s'));
-    if ($now - (int)$s['last_heartbeat'] > $hb) return false;
-    if ($now - (int)$s['last_activity'] > 60 * max(1, setting_int('session_idle_min'))) return false;
-    if ($now - (int)$s['created_at'] > 3600 * max(1, setting_int('session_absolute_h'))) return false;
+    if ($now - (int)$s['last_heartbeat'] > $hb) return 'ended';
+    if ($now - (int)$s['created_at'] > 3600 * max(1, setting_int('session_absolute_h'))) return 'ended';
     if (setting('logout_on_leave') === '1' && (int)$s['left_at'] > 0
         && (int)$s['left_at'] >= (int)$s['last_heartbeat']
-        && $now - (int)$s['left_at'] > max(3, setting_int('leave_grace_s'))) return false;
-    return true;
+        && $now - (int)$s['left_at'] > max(3, setting_int('leave_grace_s'))) return 'ended';
+    $idleAt = (int)$s['last_activity'] + 60 * max(1, setting_int('session_idle_min'));
+    if ($now > $idleAt) {
+        return $now > $idleAt + 60 * max(1, setting_int('reauth_window_min')) ? 'ended' : 'idle';
+    }
+    return 'active';
+}
+
+/** Скільки секунд лишилось, щоб повторно увійти після бездіяльності. */
+function session_reauth_left(array $s): int {
+    $idleAt = (int)$s['last_activity'] + 60 * max(1, setting_int('session_idle_min'));
+    return max(0, $idleAt + 60 * max(1, setting_int('reauth_window_min')) - time());
+}
+
+function session_row_valid(array $s, ?int $heartbeatGrace = null): bool {
+    return session_state($s, $heartbeatGrace) === 'active';
+}
+
+/** Сесія з cookie без перевірки стану (для heartbeat у стані idle та повторного входу). */
+function raw_session(): ?array {
+    $tok = $_COOKIE[session_cookie_name()] ?? '';
+    if (!is_string($tok) || strlen($tok) < 40 || strlen($tok) > 64) return null;
+    $s = q1('SELECT * FROM sessions WHERE id = ?', [hash('sha256', $tok)]);
+    if (!$s || !hash_equals($s['ua'], hash('sha256', user_agent()))) return null;
+    return $s;
+}
+
+/** Сесія у стані idle (бездіяльність, чекаємо повторного входу) або null. */
+function idle_session(): ?array {
+    $s = raw_session();
+    return ($s && session_state($s) === 'idle') ? $s : null;
 }
 
 function current_session(): ?array {
     if (array_key_exists('FDSK_SESSION', $GLOBALS)) return $GLOBALS['FDSK_SESSION'];
     $GLOBALS['FDSK_SESSION'] = null;
     $GLOBALS['FDSK_USER'] = null;
-    $tok = $_COOKIE[session_cookie_name()] ?? '';
-    if (!is_string($tok) || strlen($tok) < 40 || strlen($tok) > 64) return null;
-    $id = hash('sha256', $tok);
-    $s = q1('SELECT * FROM sessions WHERE id = ?', [$id]);
+    $s = raw_session();
     if (!$s) return null;
-    $ok = session_row_valid($s) && hash_equals($s['ua'], hash('sha256', user_agent()));
-    $u = $ok ? q1('SELECT * FROM users WHERE id = ?', [$s['user_id']]) : null;
+    $state = session_state($s);
+    if ($state === 'idle') return null; // не завершуємо: завантаження ще можуть тривати
+    $u = $state === 'active' ? q1('SELECT * FROM users WHERE id = ?', [$s['user_id']]) : null;
     if ($u && !user_can_login($u)) $u = null;
     if (!$u) {
-        q('UPDATE sessions SET revoked = 1 WHERE id = ?', [$id]);
+        if ($state !== 'superseded') q('UPDATE sessions SET revoked = 1 WHERE id = ?', [$s['id']]);
         setcookie(session_cookie_name(), '', cookie_opts(time() - 3600));
         return null;
     }
@@ -55,6 +90,23 @@ function current_session(): ?array {
 function current_user(): ?array {
     current_session();
     return $GLOBALS['FDSK_USER'] ?? null;
+}
+
+/**
+ * Чи можна продовжувати завантаження, розпочате в сесії $sid.
+ * Слідуємо ланцюжку повторних входів (superseded_by) до актуальної сесії.
+ */
+function download_allowed(string $sid, int $grace): bool {
+    for ($i = 0; $i < 10; $i++) {
+        $s = q1('SELECT * FROM sessions WHERE id = ?', [$sid]);
+        if (!$s) return false;
+        $state = session_state($s, $grace);
+        if ($state === 'superseded') { $sid = $s['superseded_by']; continue; }
+        if ($state !== 'active' && $state !== 'idle') return false;
+        $u = q1('SELECT * FROM users WHERE id = ?', [$s['user_id']]);
+        return $u && user_can_login($u);
+    }
+    return false;
 }
 
 /** Відмітка про присутність: кожен запит сторінки або heartbeat. */
@@ -76,12 +128,20 @@ function user_can_login(array $u): bool {
 }
 
 function session_create(array $user): void {
+    $prev = raw_session();
     $tok = b64u(random_bytes(32));
     $now = time();
     q('INSERT INTO sessions(id, user_id, csrf, ip, ua, created_at, last_activity, last_heartbeat) VALUES(?,?,?,?,?,?,?,?)', [
         hash('sha256', $tok), $user['id'], b64u(random_bytes(32)), client_ip(), hash('sha256', user_agent()), $now, $now, $now,
     ]);
     q('UPDATE users SET last_login_at = ?, failed_logins = 0 WHERE id = ?', [$now, $user['id']]);
+    if ($prev && (int)$prev['user_id'] === (int)$user['id'] && session_state($prev) === 'idle') {
+        // Повторний вхід після бездіяльності: завантаження старої сесії продовжуються
+        q('UPDATE sessions SET superseded_by = ? WHERE id = ?', [hash('sha256', $tok), $prev['id']]);
+        audit('reauth', t('Повторний вхід після бездіяльності'), $user);
+    } elseif ($prev) {
+        q('UPDATE sessions SET revoked = 1 WHERE id = ?', [$prev['id']]);
+    }
     setcookie(session_cookie_name(), $tok, cookie_opts());
     rate_reset('login:' . client_ip());
     unset($GLOBALS['FDSK_SESSION'], $GLOBALS['FDSK_USER']);
@@ -89,10 +149,10 @@ function session_create(array $user): void {
 }
 
 function session_destroy_current(): void {
-    $s = current_session();
+    $s = current_session() ?? raw_session();
     if ($s) {
         q('UPDATE sessions SET revoked = 1 WHERE id = ?', [$s['id']]);
-        audit('logout');
+        audit('logout', '', q1('SELECT * FROM users WHERE id = ?', [$s['user_id']]));
     }
     setcookie(session_cookie_name(), '', cookie_opts(time() - 3600));
     $GLOBALS['FDSK_SESSION'] = null;
@@ -106,13 +166,14 @@ function sessions_revoke_user(int $userId): void {
 function require_login(array $roles = ['admin', 'moderator', 'user']): array {
     $u = current_user();
     if (!$u) {
-        if (is_json_request()) json_out(['ok' => false, 'error' => 'auth', 'login' => url('login')], 401);
-        redirect(url('login'));
+        $idle = idle_session() !== null;
+        if (is_json_request()) json_out(['ok' => false, 'error' => $idle ? 'idle' : 'auth', 'login' => url('login')], 401);
+        redirect(url('login', $idle ? ['reauth' => 1] : []));
     }
     if (!in_array($u['role'], $roles, true)) {
         audit('forbidden', $_GET['r'] ?? '');
         http_response_code(403);
-        exit('⛔ Доступ заборонено.');
+        error_page(403, t('Доступ заборонено.'));
     }
     return $u;
 }

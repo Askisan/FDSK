@@ -1,8 +1,11 @@
-/* FDSK v2 — клієнтська частина. Без зовнішніх залежностей; працює під суворою CSP. */
+/* FDSK — клієнтська частина. Без зовнішніх залежностей; працює під суворою CSP. */
 (function () {
   'use strict';
   var body = document.body;
   var csrf = body.getAttribute('data-csrf') || '';
+  var L = {};
+  try { L = JSON.parse(body.getAttribute('data-i18n') || '{}'); } catch (e) {}
+  var scriptBase = (document.currentScript && document.currentScript.src || '').replace(/app\.js.*$/, '');
 
   // ---------- base64url ----------
   function b64uToBuf(s) {
@@ -25,7 +28,7 @@
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-FDSK': '1', 'X-CSRF-Token': csrf },
       body: JSON.stringify(data || {})
     }).then(function (r) {
-      return r.json().catch(function () { return { ok: false, error: 'Помилка сервера (' + r.status + ')' }; })
+      return r.json().catch(function () { return { ok: false, error: (L.serverError || 'Server error') + ' (' + r.status + ')' }; })
         .then(function (j) { j._status = r.status; return j; });
     });
   }
@@ -36,22 +39,28 @@
   }
 
   function webauthnError(e) {
-    if (!e) return 'Невідома помилка.';
-    if (e.name === 'NotAllowedError') return 'Операцію скасовано або час вийшов. Спробуйте ще раз і торкніться ключа.';
-    if (e.name === 'InvalidStateError') return 'Цей ключ уже зареєстровано.';
-    if (e.name === 'SecurityError') return 'Потрібне HTTPS-з’єднання і правильна адреса сайту.';
+    if (!e) return L.unknown;
+    if (e.name === 'NotAllowedError') return L.cancelled;
+    if (e.name === 'InvalidStateError') return L.already;
+    if (e.name === 'SecurityError') return L.https;
     return e.message || String(e);
+  }
+
+  function fmtLeft(sec) {
+    sec = Math.max(0, sec | 0);
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
   // ---------- вхід за FIDO-ключем ----------
   var loginForm = document.getElementById('fido-login');
   if (loginForm) {
-    if (!window.PublicKeyCredential) setMsg(loginForm, 'Ваш браузер не підтримує FIDO2/WebAuthn.', 'err');
+    if (!window.PublicKeyCredential) setMsg(loginForm, L.noWebauthn, 'err');
     loginForm.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var btn = loginForm.querySelector('button');
       btn.disabled = true;
-      setMsg(loginForm, 'Вставте ключ і торкніться його…');
+      setMsg(loginForm, L.tap);
       api(loginForm.getAttribute('data-begin'), { login: loginForm.login.value.trim() }).then(function (r) {
         if (!r.ok) throw new Error(r.error);
         var o = r.options;
@@ -59,7 +68,7 @@
         o.allowCredentials = o.allowCredentials.map(function (c) { return { type: c.type, id: b64uToBuf(c.id) }; });
         return navigator.credentials.get({ publicKey: o });
       }).then(function (cred) {
-        setMsg(loginForm, 'Перевірка…');
+        setMsg(loginForm, L.verifying);
         return api(loginForm.getAttribute('data-finish'), { credential: {
           id: cred.id, rawId: bufToB64u(cred.rawId), type: cred.type,
           response: {
@@ -86,7 +95,7 @@
       ev.preventDefault();
       var btn = regForm.querySelector('button');
       btn.disabled = true;
-      setMsg(regForm, 'Вставте ключ користувача і торкніться його…');
+      setMsg(regForm, L.tapUser);
       api(regForm.getAttribute('data-begin'), { user_id: regForm.getAttribute('data-user'), name: regForm.name.value }).then(function (r) {
         if (!r.ok) throw new Error(r.error);
         var o = r.options;
@@ -95,7 +104,7 @@
         o.excludeCredentials = o.excludeCredentials.map(function (c) { return { type: c.type, id: b64uToBuf(c.id) }; });
         return navigator.credentials.create({ publicKey: o });
       }).then(function (cred) {
-        setMsg(regForm, 'Перевірка…');
+        setMsg(regForm, L.verifying);
         return api(regForm.getAttribute('data-finish'), { credential: {
           id: cred.id, rawId: bufToB64u(cred.rawId), type: cred.type,
           response: {
@@ -113,11 +122,32 @@
     });
   }
 
-  // ---------- підтвердження небезпечних дій ----------
+  // ---------- підтвердження небезпечних дій (на формі або кнопці) ----------
   document.addEventListener('submit', function (ev) {
-    var f = ev.target;
-    if (f.hasAttribute && f.hasAttribute('data-confirm') && !window.confirm(f.getAttribute('data-confirm'))) ev.preventDefault();
+    var f = ev.target, b = ev.submitter;
+    var msg = (b && b.getAttribute && b.getAttribute('data-confirm')) || (f.getAttribute && f.getAttribute('data-confirm'));
+    if (msg && !window.confirm(msg)) ev.preventDefault();
   }, true);
+
+  // ---------- копіювання кодів ----------
+  document.querySelectorAll('[data-copy]').forEach(function (el) {
+    el.title = '⧉';
+    el.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(el.textContent.trim()).then(function () {
+        el.classList.add('copied'); el.setAttribute('data-copied', L.copied || 'OK');
+        setTimeout(function () { el.classList.remove('copied'); }, 1500);
+      });
+    });
+  });
+
+  // ---------- вибір файлу: показати ім'я ----------
+  document.querySelectorAll('label.drop input[type=file]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var span = inp.parentNode.querySelector('span');
+      if (span && inp.files.length) span.textContent = inp.files[0].name;
+    });
+  });
 
   // ---------- QR-код (2FA) ----------
   document.querySelectorAll('[data-qr]').forEach(function (el) {
@@ -128,9 +158,20 @@
     el.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
   });
 
+  // ---------- зворотний відлік ----------
+  document.querySelectorAll('[data-countdown]').forEach(function (el) {
+    var end = Date.now() + parseInt(el.getAttribute('data-countdown'), 10) * 1000;
+    (function tick() {
+      var left = Math.round((end - Date.now()) / 1000);
+      el.textContent = fmtLeft(left);
+      if (left > 0) setTimeout(tick, 1000);
+    })();
+  });
+
   // ---------- присутність на сайті ----------
   var hbUrl = body.getAttribute('data-hb');
   if (!hbUrl) return;
+  var onLoginPage = !!loginForm;
   var active = true;
   ['mousemove', 'keydown', 'scroll', 'touchstart', 'click'].forEach(function (n) {
     window.addEventListener(n, function () { active = true; }, { passive: true });
@@ -146,29 +187,47 @@
       var d = document.createElement('div');
       d.className = 'ann ann-' + a.level + ' fresh';
       d.setAttribute('data-id', a.id);
-      d.textContent = a.text;
+      var s = document.createElement('span');
+      s.textContent = a.text;
+      d.appendChild(s);
       box.insertBefore(d, box.firstChild);
     });
     box.querySelectorAll('[data-id]').forEach(function (d) { if (!seen[d.getAttribute('data-id')]) d.remove(); });
+  }
+
+  var warn = document.getElementById('idle-warn');
+  function showIdleWarning(idleIn) {
+    if (!warn) return;
+    if (idleIn > 0 && idleIn <= 90) {
+      warn.hidden = false;
+      warn.textContent = (L.idleSoon || '{0}').replace('{0}', idleIn);
+    } else {
+      warn.hidden = true;
+    }
   }
 
   function beat() {
     var wasActive = active;
     active = false;
     api(hbUrl, { active: wasActive }).then(function (r) {
-      if (r._status === 401) { location.href = body.getAttribute('data-login'); return; }
-      if (r.ok) showAnnouncements(r.announcements || []);
+      if (r._status === 401) {
+        // Бездіяльність: інтерфейс закрито, але завантаження тривають — переходимо на повторний вхід
+        if (!onLoginPage) location.href = r.error === 'idle' ? body.getAttribute('data-login') : (r.login || body.getAttribute('data-login'));
+        return;
+      }
+      if (r.ok) {
+        showAnnouncements(r.announcements || []);
+        showIdleWarning(r.idle_in);
+      }
     }).catch(function () {});
   }
 
   try {
-    var w = new Worker('assets/hb-worker.js');
+    var w = new Worker(scriptBase + 'hb-worker.js');
     w.onmessage = beat;
   } catch (e) {
     setInterval(beat, 15000);
   }
-  // Одразу після завантаження сторінки (і ще раз трохи згодом) підтверджуємо присутність,
-  // щоб сигнал «пішов зі сторінки» від попередньої сторінки сайту не завершив сесію.
   beat();
   setTimeout(beat, 3000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) beat(); });

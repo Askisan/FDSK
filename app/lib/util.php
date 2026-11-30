@@ -32,9 +32,32 @@ function base_url(): string {
     return rtrim(cfg('base_url'), '/');
 }
 
+/** Шлях сайту від кореня домену, напр. "" або "/fdsk". */
+function base_path(): string {
+    return rtrim((string)parse_url(base_url(), PHP_URL_PATH), '/');
+}
+
+/** Посилання на сторінку. З mod_rewrite — без розширення (/admin/users), інакше — index.php?r=... */
 function url(string $route = '', array $params = []): string {
+    if (cfg('pretty_urls')) {
+        return base_path() . '/' . $route . ($params ? '?' . http_build_query($params) : '');
+    }
     $q = $route !== '' ? ['r' => $route] + $params : $params;
-    return 'index.php' . ($q ? '?' . http_build_query($q) : '');
+    return base_path() . '/index.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
+function asset(string $file): string {
+    return base_path() . '/assets/' . $file . '?v=' . FDSK_VERSION;
+}
+
+/** Поточний маршрут із ?r= або з шляху URL. */
+function current_route(): string {
+    if (is_string($_GET['r'] ?? null)) return trim($_GET['r'], '/');
+    $path = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    $bp = base_path();
+    if ($bp !== '' && str_starts_with($path, $bp)) $path = substr($path, strlen($bp));
+    $path = trim(rawurldecode($path), '/');
+    return $path === 'index.php' ? '' : $path;
 }
 
 function redirect(string $to): void {
@@ -97,7 +120,7 @@ function fmt_time(?int $ts): string {
 }
 
 function fmt_size(int $b): string {
-    $u = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+    $u = lang() === 'en' ? ['B', 'KB', 'MB', 'GB', 'TB'] : ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
     $i = 0;
     $v = $b;
     while ($v >= 1024 && $i < 4) { $v /= 1024; $i++; }

@@ -85,6 +85,7 @@ function db_schema(): array {
             last_heartbeat INTEGER NOT NULL,
             left_at INTEGER NOT NULL DEFAULT 0,
             revoked INTEGER NOT NULL DEFAULT 0,
+            superseded_by TEXT,
             flash TEXT
         )",
         "CREATE TABLE IF NOT EXISTS challenges (
@@ -181,9 +182,10 @@ function setting_defaults(): array {
         'np_branch' => '',
         'np_recipient' => '',
         'np_phone' => '',
-        'key_instructions' => "Придбайте апаратний FIDO2-ключ (наприклад YubiKey 5 / Security Key, Token2, Feitian).\nКлюч має бути новим, у заводському пакуванні.",
+        'key_instructions' => '',
         'uv_required' => '1',
-        'session_idle_min' => '30',
+        'session_idle_min' => '10',
+        'reauth_window_min' => '20',
         'session_absolute_h' => '12',
         'heartbeat_grace_s' => '180',
         'download_grace_s' => '90',
@@ -196,10 +198,19 @@ function setting_defaults(): array {
         'ban_minutes' => '60',
         'apply_per_ip_per_day' => '3',
         'max_upload_mb' => '512',
+        'schema_version' => '1',
     ];
 }
 
 function setting(string $key): string {
+    if ($key === 'key_instructions') {
+        $v = setting_raw($key);
+        return $v !== '' ? $v : t("Придбайте апаратний FIDO2-ключ (наприклад YubiKey 5 / Security Key, Token2, Feitian).\nКлюч має бути новим, у заводському пакуванні.");
+    }
+    return setting_raw($key);
+}
+
+function setting_raw(string $key): string {
     static $cache = null;
     if ($cache === null) {
         $cache = setting_defaults();
@@ -214,4 +225,12 @@ function setting_int(string $key): int {
 
 function setting_set(string $key, string $value): void {
     q('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [$key, $value]);
+}
+
+/** Оновлення схеми для вже встановлених копій. */
+function db_migrate(): void {
+    $cols = array_column(q('PRAGMA table_info(sessions)')->fetchAll(), 'name');
+    if (!in_array('superseded_by', $cols, true)) {
+        db()->exec('ALTER TABLE sessions ADD COLUMN superseded_by TEXT');
+    }
 }

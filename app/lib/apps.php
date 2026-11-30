@@ -5,13 +5,13 @@ defined('FDSK') || exit;
 
 function app_statuses(): array {
     return [
-        'new' => 'Нова — на перевірці',
-        'approved' => 'Схвалено — очікуємо FIDO-ключ',
-        'key_received' => 'Ключ отримано',
-        'key_registered' => 'Ключ зареєстровано',
-        'key_sent' => 'Ключ відправлено вам',
-        'done' => 'Доступ активовано',
-        'rejected' => 'Відхилено',
+        'new' => t('Нова — на перевірці'),
+        'approved' => t('Схвалено — очікуємо FIDO-ключ'),
+        'key_received' => t('Ключ отримано'),
+        'key_registered' => t('Ключ зареєстровано'),
+        'key_sent' => t('Ключ відправлено вам'),
+        'done' => t('Доступ активовано'),
+        'rejected' => t('Відхилено'),
     ];
 }
 
@@ -58,20 +58,20 @@ function app_visible_to(array $a, array $u): bool {
  */
 function process_id_photo(array $f): string {
     if (($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
-        throw new RuntimeException('Завантажте фото військового квитка.');
+        throw new RuntimeException(t('Завантажте фото військового квитка.'));
     }
-    if ($f['size'] > 8 * 1048576) throw new RuntimeException('Максимальний розмір фото — 8 МБ.');
+    if ($f['size'] > 8 * 1048576) throw new RuntimeException(t('Максимальний розмір фото — 8 МБ.'));
     $info = @getimagesize($f['tmp_name']);
     if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-        throw new RuntimeException('Дозволено лише зображення JPG, PNG або WEBP.');
+        throw new RuntimeException(t('Дозволено лише зображення JPG, PNG або WEBP.'));
     }
-    if ($info[0] > 8000 || $info[1] > 8000) throw new RuntimeException('Завелике зображення.');
+    if ($info[0] > 8000 || $info[1] > 8000) throw new RuntimeException(t('Завелике зображення.'));
     if (!function_exists('imagecreatefromstring')) {
         // Без GD зберігаємо як є (в зашифрованому вигляді)
         return file_get_contents($f['tmp_name']);
     }
     $img = @imagecreatefromstring(file_get_contents($f['tmp_name']));
-    if (!$img) throw new RuntimeException('Не вдалося прочитати зображення.');
+    if (!$img) throw new RuntimeException(t('Не вдалося прочитати зображення.'));
     // Зменшуємо до 2000 px по довшій стороні
     $w = imagesx($img);
     $hgt = imagesy($img);
@@ -102,17 +102,17 @@ function moderator_by_phone(?string $phone): ?array {
 
 function apply_fields(): array {
     return [
-        'name' => ['ПІБ', true],
-        'unit' => ['Військова частина (А1234)', true],
-        'brigade' => ['Бригада / полк / батальйон', true],
-        'platoon' => ['Рота / взвод', true],
-        'idcard' => ['Номер військового квитка (АА123456)', true],
-        'phone' => ['Ваш номер телефону', true],
-        'resp_name' => ['ПІБ відповідального', true],
-        'resp_phone' => ['Телефон відповідального', true],
-        'email' => ['Ваша пошта (необов’язково)', false],
-        'telegram' => ['Telegram (необов’язково)', false],
-        'np_city' => ['Ваше місто для повернення ключа (Нова пошта)', true],
-        'np_branch' => ['Відділення / поштомат Нової пошти', true],
+        'name' => [t('ПІБ'), true],
+        'unit' => [t('Військова частина (А1234)'), true],
+        'brigade' => [t('Бригада / полк / батальйон'), true],
+        'platoon' => [t('Рота / взвод'), true],
+        'idcard' => [t('Номер військового квитка (АА123456)'), true],
+        'phone' => [t('Ваш номер телефону'), true],
+        'resp_name' => [t('ПІБ відповідального'), true],
+        'resp_phone' => [t('Телефон відповідального'), true],
+        'email' => [t('Ваша пошта (необов’язково)'), false],
+        'telegram' => [t('Telegram (необов’язково)'), false],
+        'np_city' => [t('Ваше місто для повернення ключа (Нова пошта)'), true],
+        'np_branch' => [t('Відділення / поштомат Нової пошти'), true],
     ];
 }

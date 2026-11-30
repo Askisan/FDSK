@@ -49,9 +49,9 @@ function check_ip_ban(): void {
     $ban = q1('SELECT * FROM bans WHERE ip = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1', [client_ip(), time()]);
     if ($ban) {
         http_response_code(403);
-        if (is_json_request()) json_out(['ok' => false, 'error' => 'Доступ заблоковано.'], 403);
-        $until = $ban['expires_at'] ? ' до ' . fmt_time((int)$ban['expires_at']) : '';
-        echo '<!doctype html><meta charset="utf-8"><title>Заблоковано</title><p>🚫 Доступ з вашої адреси заблоковано' . h($until) . '.</p>';
+        if (is_json_request()) json_out(['ok' => false, 'error' => t('Доступ заблоковано.')], 403);
+        $msg = $ban['expires_at'] ? t('Доступ з вашої адреси заблоковано до {0}.', fmt_time((int)$ban['expires_at'])) : t('Доступ з вашої адреси заблоковано.');
+        echo '<!doctype html><html lang="' . lang() . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>403</title><link rel="stylesheet" href="' . h(asset('app.css')) . '"><body class="guest"><main class="guest-main"><div class="card narrow center-text"><div class="big-icon">' . icon('ban') . '</div><h1>' . h($msg) . '</h1></div></main></body></html>';
         exit;
     }
 }
@@ -86,10 +86,10 @@ function rate_reset(string $key): void {
 function login_failed(string $kind, string $detail): void {
     $ip = client_ip();
     $n = rate_hit("login:$ip", 900);
-    audit('login_failed', "$kind: $detail (спроба $n)");
+    audit('login_failed', "$kind: $detail (#$n)");
     if ($n >= max(3, setting_int('login_max_attempts'))) {
         rate_reset("login:$ip");
-        ban_ip($ip, max(5, setting_int('ban_minutes')), "Перевищено кількість спроб входу ($kind)");
+        ban_ip($ip, max(5, setting_int('ban_minutes')), t('Перевищено кількість спроб входу ({0})', $kind));
     }
 }
 
@@ -108,15 +108,14 @@ function require_csrf(): void {
     $len = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
     if ($len > 0 && empty($_POST) && empty($_FILES) && !is_json_request()) {
         http_response_code(413);
-        exit('⛔ Запит завеликий: перевищено обмеження хостингу (post_max_size / upload_max_filesize).');
+        error_page(413, t('Запит завеликий: перевищено обмеження хостингу (post_max_size / upload_max_filesize).'));
     }
     $sent = $_POST['csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     $tok = csrf_token();
     if ($tok === '' || !is_string($sent) || !hash_equals($tok, $sent)) {
         audit('csrf_fail', $_GET['r'] ?? '');
-        if (is_json_request()) json_out(['ok' => false, 'error' => 'Сесія застаріла. Оновіть сторінку.'], 403);
-        http_response_code(403);
-        exit('⛔ Недійсний токен безпеки. Оновіть сторінку.');
+        if (is_json_request()) json_out(['ok' => false, 'error' => t('Сесія застаріла. Оновіть сторінку.')], 403);
+        error_page(403, t('Недійсний токен безпеки. Оновіть сторінку.'));
     }
 }
 
@@ -143,7 +142,7 @@ function maintenance_cleanup(bool $force = false): void {
     ])->fetchAll();
     foreach ($old as $a) {
         app_delete((int)$a['id']);
-        audit('app_autodelete', "Заявка #{$a['id']} видалена автоматично після закінчення терміну", ['id' => null, 'login' => 'system']);
+        audit('app_autodelete', '#' . $a['id'], ['id' => null, 'login' => 'system']);
     }
     q('DELETE FROM audit WHERE ts < ?', [$now - 86400 * 365]);
 }
