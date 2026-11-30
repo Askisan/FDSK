@@ -1,4 +1,4 @@
-# FDSK — доступ із браузера лише до index.php, install.php та assets/.
+# FDSK — доступ із браузера лише до index.php, install.php, upd.php та assets/.
 Options -Indexes
 DirectoryIndex index.php
 ServerSignature Off
@@ -15,6 +15,7 @@ ServerSignature Off
     RewriteRule (^|/)(app|fdsk_storage)(/|$) - [R=404,L]
     RewriteRule (^|/)\. - [R=404,L]
     RewriteRule ^install$ install.php [L]
+    RewriteRule ^upd$ upd.php [L]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^ index.php [L,QSA]
@@ -30,7 +31,7 @@ ServerSignature Off
 <FilesMatch "\.(php|phtml|phar|inc)$">
     Require all denied
 </FilesMatch>
-<FilesMatch "^(index|install)\.php$">
+<FilesMatch "^(index|install|upd)\.php$">
     Require all granted
 </FilesMatch>
 

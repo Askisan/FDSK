@@ -10,10 +10,14 @@ function moderator_options(): array {
 function page_admin_users(): void {
     admin_guard();
     $role = gets('role');
+    $gf = (int)gets('group');
     $users = q('SELECT u.*, m.login AS mod_login, (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS keys,
                 (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.revoked = 0 AND s.superseded_by IS NULL AND s.last_heartbeat > ?) AS online
                 FROM users u LEFT JOIN users m ON m.id = u.moderator_id'
-        . (in_array($role, ['admin', 'moderator', 'user'], true) ? ' WHERE u.role = ' . db()->quote($role) : '') . ' ORDER BY u.role, u.login', [time() - setting_int('heartbeat_grace_s')])->fetchAll();
+        . ' WHERE 1' . (in_array($role, ['admin', 'moderator', 'user'], true) ? ' AND u.role = ' . db()->quote($role) : '')
+        . ($gf ? ' AND u.id IN (SELECT user_id FROM user_groups WHERE group_id = ' . $gf . ')' : '')
+        . ' ORDER BY u.role, u.login', [time() - setting_int('heartbeat_grace_s')])->fetchAll();
+    $gmap = user_groups_map(array_column($users, 'id'));
     render_page_start(t('Користувачі'), 'admin/users');
     page_header(t('Користувачі та модератори'), 'users', '', '<a class="btn primary" href="' . h(url('admin/user/new')) . '">' . icon('userplus') . h(t('Створити')) . '</a>');
     ?>
@@ -23,11 +27,16 @@ function page_admin_users(): void {
                 <a href="<?= h(url('admin/users', $k ? ['role' => $k] : [])) ?>" class="<?= $k === $role ? 'active' : '' ?>"><?= h($l) ?></a>
             <?php endforeach; ?>
         </div>
+        <?php if (groups_all()): ?>
+            <div class="role-filter"><a href="<?= h(url('admin/users', array_filter(['role' => $role]))) ?>" class="<?= $gf ? '' : 'on' ?>"><?= h(t('Усі ролі')) ?></a>
+            <?php foreach (groups_all() as $g): ?><a href="<?= h(url('admin/users', array_filter(['role' => $role, 'group' => $g['id']]))) ?>" class="<?= $gf === (int)$g['id'] ? 'on' : '' ?>"><?= role_chip($g) ?></a><?php endforeach; ?></div>
+        <?php endif; ?>
         <?php if (!$users): ?><?= empty_state('users', t('Нікого немає.')) ?><?php else: ?>
-        <div class="table-wrap"><table class="tbl"><thead><tr><th><?= h(t('Логін')) ?></th><th><?= h(t('Ім’я')) ?></th><th><?= h(t('Роль')) ?></th><th><?= h(t('Модератор')) ?></th><th><?= h(t('Статус')) ?></th><th><?= h(t('Ключів')) ?></th><th><?= h(t('Доступ до')) ?></th><th><?= h(t('Останній вхід')) ?></th><th></th></tr></thead><tbody>
+        <div class="table-wrap"><table class="tbl"><thead><tr><th><?= h(t('Логін')) ?></th><th><?= h(t('Ім’я')) ?></th><th><?= h(t('Тип')) ?></th><th><?= h(t('Ролі')) ?></th><th><?= h(t('Модератор')) ?></th><th><?= h(t('Статус')) ?></th><th><?= h(t('Ключів')) ?></th><th><?= h(t('Доступ до')) ?></th><th><?= h(t('Останній вхід')) ?></th><th></th></tr></thead><tbody>
         <?php foreach ($users as $usr): ?>
             <tr class="<?= $usr['status'] !== 'active' ? 'row-warn' : '' ?>">
                 <td><span class="dot <?= $usr['online'] ? 'on' : '' ?>"></span><b><?= h($usr['login']) ?></b></td><td><?= h($usr['display_name']) ?></td><td><?= h(role_label($usr['role'])) ?></td>
+                <td><?= role_chips($gmap[(int)$usr['id']] ?? []) ?></td>
                 <td><?= h($usr['mod_login'] ?? '—') ?></td><td><?= badge(status_label($usr['status']), 'st-' . $usr['status']) ?></td>
                 <td><?= $usr['role'] === 'admin' ? 'TOTP' : (int)$usr['keys'] ?></td>
                 <td class="nowrap"><?= h(fmt_time($usr['access_until'] ? (int)$usr['access_until'] : null)) ?></td>
@@ -66,9 +75,9 @@ function validate_user_input(?int $selfId): array {
     ]];
 }
 
-function user_form_fields(array $v, bool $isNew): string {
+function user_form_fields(array $v, bool $isNew, array $groupIds = []): string {
     $o = '';
-    $o .= '<label>' . h(t('Роль')) . '<select name="role">' . select_options(['user' => t('Користувач'), 'moderator' => t('Модератор (відповідальний)')], $v['role']) . '</select></label>';
+    $o .= '<label>' . h(t('Тип облікового запису')) . '<select name="role">' . select_options(['user' => t('Користувач'), 'moderator' => t('Модератор (відповідальний)')], $v['role']) . '</select></label>';
     if ($isNew) $o .= '<label>' . h(t('Логін (латиниця)')) . '<input type="text" name="login" value="' . h($v['login']) . '" required pattern="[a-zA-Z0-9_.\-]{3,32}"></label>';
     else $o .= '<input type="hidden" name="login" value="' . h($v['login']) . '">';
     $o .= '<label>' . h(t('Ім’я / ПІБ')) . '<input type="text" name="display_name" value="' . h($v['display_name']) . '" maxlength="100"></label>';
@@ -77,6 +86,7 @@ function user_form_fields(array $v, bool $isNew): string {
     $o .= '<label>Telegram<input type="text" name="telegram" value="' . h($v['telegram'] ?? '') . '"></label>';
     $o .= '<label>' . h(t('Модератор (для користувача)')) . '<select name="moderator_id">' . select_options(moderator_options(), (int)($v['moderator_id'] ?? 0)) . '</select></label>';
     $o .= '<label>' . h(t('Доступ до (порожньо — безстроково)')) . '<input type="datetime-local" name="access_until" value="' . h((string)$v['access_until']) . '"></label>';
+    $o .= '<div class="span2"><label>' . h(t('Ролі (можна кілька)')) . '</label><input type="hidden" name="groups_sent" value="1">' . role_picker($groupIds) . '</div>';
     return $o;
 }
 
@@ -100,6 +110,8 @@ function page_admin_user_new(): void {
             ]);
             $id = (int)db()->lastInsertId();
             if ($app) q('UPDATE applications SET user_id = ?, updated_at = ? WHERE id = ?', [$id, time(), $app['id']]);
+            [$added] = set_user_groups($id, posted_group_ids());
+            if ($added) audit('user_groups', $v['login'] . ': +' . implode(', ', $added));
             audit('user_create', $v['login'] . ' (' . $v['role'] . ')' . ($app ? ' ← app #' . $app['id'] : ''));
             flash(t('Обліковий запис створено. Тепер зареєструйте FIDO-ключ — до цього вхід неможливий.'));
             redirect(url('admin/user', ['id' => $id]));
@@ -113,7 +125,7 @@ function page_admin_user_new(): void {
     <div class="card narrow-l">
         <?php if ($errors): ?><div class="flash flash-err"><?= icon('alert') ?><span><?php foreach ($errors as $e) echo h($e) . '<br>'; ?></span></div><?php endif; ?>
         <form method="post"><?= csrf_field() ?><input type="hidden" name="app" value="<?= (int)($app['id'] ?? 0) ?>">
-            <div class="grid2"><?= user_form_fields($prefill, true) ?></div>
+            <div class="grid2"><?= user_form_fields($prefill, true, $_SERVER['REQUEST_METHOD'] === 'POST' ? posted_group_ids() : []) ?></div>
             <button class="btn primary lg"><?= icon('key') ?><?= h(t('Створити і перейти до реєстрації ключа')) ?></button>
         </form>
     </div>
@@ -150,6 +162,24 @@ function page_admin_user(): void {
         . '<button name="do" value="kick" class="btn">' . icon('power') . h(t('Завершити сесії')) . '</button>'
         . '<button name="do" value="delete" class="btn danger" data-confirm="' . h(t('Видалити обліковий запис безповоротно?')) . '">' . icon('trash') . '</button></form>');
     ?>
+    <?php $myGroups = user_groups_map([(int)$usr['id']])[(int)$usr['id']] ?? []; $myIds = array_map(fn($g) => (int)$g['id'], $myGroups); ?>
+    <div class="card">
+        <h2><?= icon('tag') ?><?= h(t('Ролі')) ?></h2>
+        <div class="roles big">
+            <?php foreach ($myGroups as $g): ?>
+                <?= role_chip($g, user_action_form($usr, '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '">') . '<button name="do" value="remove_group" title="' . h(t('Прибрати')) . '">×</button></form>') ?>
+            <?php endforeach; ?>
+            <?php $avail = array_filter(groups_all(), fn($g) => !in_array((int)$g['id'], $myIds, true)); ?>
+            <?php if ($avail): ?>
+                <details class="add-role"><summary class="btn small"><?= icon('plus') ?><?= h(t('Додати роль')) ?></summary><div class="menu">
+                    <?php foreach ($avail as $g): ?><?= user_action_form($usr, '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '">') ?><button name="do" value="add_group" class="g-<?= (int)$g['id'] ?>"><i></i><?= h($g['name']) ?></button></form><?php endforeach; ?>
+                </div></details>
+            <?php elseif (!groups_all()): ?>
+                <a class="btn small" href="<?= h(url('admin/groups')) ?>"><?= icon('plus') ?><?= h(t('Створити роль')) ?></a>
+            <?php endif; ?>
+        </div>
+    </div>
+
     <div class="card key-card">
         <div class="card-head"><h2><?= icon('key') ?><?= h(t('FIDO-ключі')) ?></h2></div>
         <?php if (!$keys): ?><div class="flash flash-warn"><?= icon('alert') ?><span><?= h(t('Ключ не зареєстровано — користувач не може увійти.')) ?></span></div><?php else: ?>
@@ -180,7 +210,7 @@ function page_admin_user(): void {
         <div class="card">
             <h2><?= h(t('Профіль')) ?></h2>
             <form method="post" action="<?= h(url('admin/user/action')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$usr['id'] ?>"><input type="hidden" name="do" value="save">
-                <div class="grid2"><?= user_form_fields($v, false) ?></div>
+                <div class="grid2"><?= user_form_fields($v, false, user_group_ids((int)$usr['id'])) ?></div>
                 <button class="btn primary"><?= icon('save') ?><?= h(t('Зберегти')) ?></button>
             </form>
         </div>
@@ -207,7 +237,8 @@ function action_admin_user(): void {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') redirect(url('admin/users'));
     $usr = load_managed_user();
     $id = (int)$usr['id'];
-    switch (post('do')) {
+    $do_ = post('do');
+    switch ($do_) {
         case 'save':
             [$errors, $v] = validate_user_input($id);
             if ($errors) { flash(implode(' ', $errors), 'err'); break; }
@@ -215,8 +246,21 @@ function action_admin_user(): void {
                 $v['role'], $v['display_name'], $v['phone'], enc_json($v['contact'], 'contact'), $v['moderator_id'], $v['access_until'], $id,
             ]);
             if ($usr['role'] === 'moderator' && $v['role'] !== 'moderator') q('UPDATE users SET moderator_id = NULL WHERE moderator_id = ?', [$id]);
+            if (post('groups_sent') === '1') {
+                [$added, $removed] = set_user_groups($id, posted_group_ids());
+                if ($added || $removed) audit('user_groups', $usr['login'] . ($added ? ' +' . implode(', ', $added) : '') . ($removed ? ' −' . implode(', ', $removed) : ''));
+            }
             audit('user_update', $usr['login']);
             flash(t('Збережено.'));
+            break;
+        case 'add_group':
+        case 'remove_group':
+            $g = group_by_id((int)post('group_id'));
+            if (!$g) break;
+            $ids = user_group_ids($id);
+            $ids = $do_ === 'add_group' ? array_merge($ids, [(int)$g['id']]) : array_diff($ids, [(int)$g['id']]);
+            set_user_groups($id, $ids);
+            audit('user_groups', $usr['login'] . ($do_ === 'add_group' ? ' +' : ' −') . $g['name']);
             break;
         case 'block':
             q("UPDATE users SET status = 'blocked' WHERE id = ?", [$id]);

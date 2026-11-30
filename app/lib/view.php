@@ -41,6 +41,7 @@ function icon(string $name, string $cls = ''): string {
         'power' => '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
         'unlock' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
         'smartphone' => '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>',
+        'tag' => '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
         'refresh' => '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/>',
     ];
     return '<svg class="i ' . h($cls) . '" viewBox="0 0 24 24" aria-hidden="true">' . ($i[$name] ?? '') . '</svg>';
@@ -66,6 +67,7 @@ function nav_groups(array $u): array {
             ['admin', 'grid', t('Огляд')],
             ['admin/apps', 'inbox', t('Заявки'), $n],
             ['admin/users', 'users', t('Користувачі')],
+            ['admin/groups', 'tag', t('Ролі')],
             ['admin/folders', 'folder', t('Папки та права')],
             ['admin/online', 'activity', t('Онлайн')],
             ['admin/audit', 'list', t('Журнал')],
@@ -93,6 +95,7 @@ function render_head(string $title, string $bodyClass, string $attrs = ''): void
         . '<title>' . h($title) . ' · ' . h(cfg('site_name', 'FDSK')) . '</title>'
         . '<link rel="icon" href="' . h(asset('favicon.svg')) . '" type="image/svg+xml">'
         . '<link rel="stylesheet" href="' . h(asset('app.css')) . '">'
+        . '<link rel="stylesheet" href="' . h(url('roles.css', ['v' => groups_css_version()])) . '">'
         . '</head><body class="' . h($bodyClass) . '"' . $attrs
         . ' data-i18n="' . h(json_encode(js_strings(), JSON_UNESCAPED_UNICODE)) . '">';
 }
@@ -127,6 +130,7 @@ function render_page_start(string $title, string $route = ''): void {
     }
     echo '</nav><div class="side-foot">' . lang_switch()
         . '<div class="me">' . icon('user') . '<div><b>' . h($u['display_name'] ?: $u['login']) . '</b><small>' . h(role_label($u['role'])) . '</small></div></div>'
+        . role_chips(user_groups_map([(int)$u['id']])[(int)$u['id']] ?? [])
         . '<form method="post" action="' . h(url('logout')) . '">' . csrf_field() . '<button type="submit" class="btn ghost wide">' . icon('logout') . t('Вийти') . '</button></form>'
         . '</div></aside><label for="nav-toggle" class="scrim"></label>';
     echo '<div class="content"><div id="announcements">';

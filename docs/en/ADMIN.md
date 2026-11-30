@@ -7,6 +7,7 @@
 - URL: `https://your-site/adm-xxxxxxxxxxxxxxxx` (issued at installation; also shown in **Settings**).
 - Username + password + 6-digit app code. A recovery code can be used instead of the app code (each once).
 - After 5 failed attempts within 15 min the IP is banned for 60 min; after 10 failed attempts the account is locked for 30 min.
+- After 10 min of inactivity the session is paused: the site shows a sign-in form with your **password and 2FA code** (the administrator needs no FIDO key). Sign in within 20 min and your downloads are not interrupted.
 
 ## Roles
 
@@ -42,10 +43,25 @@ One key — one account. You can register several keys (primary and backup).
 
 **Lost key:** delete it on the user card — all of the user’s sessions end immediately.
 
+## Roles (groups)
+
+Roles work like in Discord: a role has a name and a color, a person can have **several** roles, and folder access is granted to **roles**.
+
+- **Roles → New role**: name (e.g. “HQ”, “Signals”, “2nd Company”), color (palette or custom), description.
+- **Give a role to a person**:
+  - when creating the account — click the chips you need in the “Roles” field;
+  - on the user card — **+ Add role**; remove with **×** on the chip;
+  - on the role page — **Add people** (Ctrl/Shift — several at once).
+- **Open a folder to a role**: in the folder, click the role chip under “Open to roles”, or on the role page use **Open a folder**.
+- A person sees a folder if they have **at least one** role with access (or the folder is open to everyone, to their team or to them personally).
+- Removing a role revokes access immediately, including direct file links.
+- Deleting a role removes it from all people and folders; the people and files remain.
+- **Users**: filter by role above the table; roles are also shown in the moderator's team list.
+
 ## Folders & access
 
 - **Folders & access → Create**.
-- In a folder: **Open to all users**, **To a moderator's team** (the moderator and all their users) or **To an individual user**.
+- In a folder: **Open to roles** (the main way), **Open to all users**, **To a moderator's team** (the moderator and all their users) or **To an individual user**.
 - With no access rules, only the administrator sees the folder.
 - Files are encrypted on upload. Size is limited by the FDSK setting and by the host (`upload_max_filesize`).
 

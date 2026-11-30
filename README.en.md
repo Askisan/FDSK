@@ -18,7 +18,8 @@ Users sign in **only with a hardware FIDO2 key**; the administrator uses a passw
 | 📝 **Applications** | Form with a military ID photo → review by a moderator/administrator → FIDO key by post → key registration → access. |
 | 👥 **Moderators** | Responsible persons see only their own team's applications and users. Applications are matched to a moderator automatically by phone number. |
 | ⚠️ **Random registrations** | If the responsible person's phone matches no moderator, the application is highlighted and deleted after 7 days. |
-| 🗂 **Folders with access rights** | Open to everyone, to a moderator's team, or to individual people. |
+| 🏷 **Roles** | Groups with a name and color, like Discord roles. A person can have several roles; folder access is granted by role. |
+| 🗂 **Folders with access rights** | Open to roles, to everyone, to a moderator's team, or to individual people. |
 | 🔒 **Encryption** | Files, applications, photos and contacts are stored encrypted (XChaCha20-Poly1305). |
 | ⏏️ **Download control** | A download is aborted if the user closes the page, signs out, is blocked or the session is ended. |
 | ⏱ **Inactivity** | After 10 min without activity the session is paused. Downloads keep going for 20 more minutes — sign in again with the key within that time and they are not interrupted. |
@@ -39,6 +40,14 @@ Users sign in **only with a hardware FIDO2 key**; the administrator uses a passw
 
 Details: **[Installation](docs/en/INSTALL.md)**.
 
+## Updating from 2.0.0
+
+1. Download the new archive and **replace all files** on the host (including the hidden `.htaccess`). `app/config.php` and the storage are not in the archive — they stay untouched.
+2. Sign in as administrator.
+3. Open `https://your-site/upd` → **Next — update**. Done: `upd.php` deletes itself.
+
+Details: **[Updating](docs/en/INSTALL.md#updating)**.
+
 ## Documentation
 
 - [Installation & updates](docs/en/INSTALL.md)
@@ -52,6 +61,8 @@ Details: **[Installation](docs/en/INSTALL.md)**.
 | Administrator overview | Application |
 |---|---|
 | ![](docs/screenshots/overview.png) | ![](docs/screenshots/application.png) |
+| **Roles** | **User roles** |
+| ![](docs/screenshots/roles.png) | ![](docs/screenshots/user-roles.png) |
 | **Files** | **Folders & access** |
 | ![](docs/screenshots/files.png) | ![](docs/screenshots/folders.png) |
 

@@ -111,6 +111,19 @@ function db_schema(): array {
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         )",
+        "CREATE TABLE IF NOT EXISTS groups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            color TEXT NOT NULL DEFAULT '#5865f2',
+            description TEXT NOT NULL DEFAULT '',
+            position INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        )",
+        "CREATE TABLE IF NOT EXISTS user_groups (
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+            PRIMARY KEY (user_id, group_id)
+        )",
         "CREATE TABLE IF NOT EXISTS folders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -119,7 +132,7 @@ function db_schema(): array {
         )",
         "CREATE TABLE IF NOT EXISTS folder_access (
             folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
-            kind TEXT NOT NULL CHECK (kind IN ('all','team','user')),
+            kind TEXT NOT NULL CHECK (kind IN ('all','team','user','group')),
             ref_id INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (folder_id, kind, ref_id)
         )",
@@ -199,6 +212,7 @@ function setting_defaults(): array {
         'apply_per_ip_per_day' => '3',
         'max_upload_mb' => '512',
         'schema_version' => '1',
+        'app_version' => '2.0.0',
     ];
 }
 
@@ -211,12 +225,12 @@ function setting(string $key): string {
 }
 
 function setting_raw(string $key): string {
-    static $cache = null;
-    if ($cache === null) {
+    if (!isset($GLOBALS['FDSK_SETTINGS'])) {
         $cache = setting_defaults();
         foreach (q('SELECT key, value FROM settings')->fetchAll() as $r) $cache[$r['key']] = $r['value'];
+        $GLOBALS['FDSK_SETTINGS'] = $cache;
     }
-    return $cache[$key] ?? '';
+    return $GLOBALS['FDSK_SETTINGS'][$key] ?? '';
 }
 
 function setting_int(string $key): int {
@@ -225,12 +239,45 @@ function setting_int(string $key): int {
 
 function setting_set(string $key, string $value): void {
     q('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [$key, $value]);
+    if (isset($GLOBALS['FDSK_SETTINGS'])) $GLOBALS['FDSK_SETTINGS'][$key] = $value;
 }
 
-/** Оновлення схеми для вже встановлених копій. */
-function db_migrate(): void {
+const FDSK_SCHEMA = 3;
+
+/**
+ * Оновлення схеми для вже встановлених копій. Ідемпотентне: можна запускати повторно.
+ * Повертає список виконаних кроків (для сторінки оновлення).
+ */
+function db_migrate(): array {
+    $done = [];
+    $pdo = db();
     $cols = array_column(q('PRAGMA table_info(sessions)')->fetchAll(), 'name');
     if (!in_array('superseded_by', $cols, true)) {
-        db()->exec('ALTER TABLE sessions ADD COLUMN superseded_by TEXT');
+        $pdo->exec('ALTER TABLE sessions ADD COLUMN superseded_by TEXT');
+        $done[] = 'sessions.superseded_by';
     }
+    // v3: групи (ролі)
+    $tables = array_column(q("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(), 'name');
+    foreach (db_schema() as $sql) $pdo->exec($sql); // створює відсутні таблиці
+    if (!in_array('groups', $tables, true)) $done[] = 'groups';
+    if (!in_array('user_groups', $tables, true)) $done[] = 'user_groups';
+    // folder_access: дозволити kind = 'group' (SQLite не змінює CHECK — перестворюємо таблицю)
+    $def = (string)qv("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'folder_access'");
+    if (!str_contains($def, "'group'")) {
+        $pdo->beginTransaction();
+        $pdo->exec("CREATE TABLE folder_access_new (
+            folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('all','team','user','group')),
+            ref_id INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (folder_id, kind, ref_id)
+        )");
+        $pdo->exec('INSERT INTO folder_access_new SELECT folder_id, kind, ref_id FROM folder_access');
+        $pdo->exec('DROP TABLE folder_access');
+        $pdo->exec('ALTER TABLE folder_access_new RENAME TO folder_access');
+        $pdo->commit();
+        $done[] = 'folder_access.group';
+    }
+    setting_set('schema_version', (string)FDSK_SCHEMA);
+    if ($done) setting_set('last_migration', json_encode(['at' => time(), 'steps' => $done]));
+    return $done;
 }

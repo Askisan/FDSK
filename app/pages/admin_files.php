@@ -22,7 +22,7 @@ function page_admin_folders(): void {
             <a class="card folder-card" href="<?= h(url('admin/folder', ['id' => $f['id']])) ?>">
                 <div class="fc-head"><?= icon('folder') ?><b><?= h($f['name']) ?></b></div>
                 <div class="fc-meta"><?= h(t('{0} файлів · {1}', (int)$f['n'], fmt_size((int)$f['sz']))) ?></div>
-                <div class="fc-acl"><?= $acl ? implode(' ', array_map(fn($a) => badge(folder_access_label($a)), $acl)) : badge(t('лише адміністратор'), 'warn') ?></div>
+                <div class="fc-acl"><?= $acl ? implode(' ', array_map('folder_access_html', $acl)) : badge(t('лише адміністратор'), 'warn') ?></div>
             </a>
         <?php endforeach; ?>
     </div>
@@ -76,9 +76,19 @@ function page_admin_folder(): void {
             <?php if (!$acl): ?><p class="muted"><?= h(t('Доступ лише в адміністратора.')) ?></p><?php endif; ?>
             <ul class="acl">
                 <?php foreach ($acl as $a): ?>
-                    <li><span><?= h(folder_access_label($a)) ?></span><?= folder_form($fid, 'acl_remove', '<input type="hidden" name="kind" value="' . h($a['kind']) . '"><input type="hidden" name="ref_id" value="' . (int)$a['ref_id'] . '"><button class="btn small">' . icon('x') . h(t('Прибрати')) . '</button>') ?></li>
+                    <li><span><?= folder_access_html($a) ?></span><?= folder_form($fid, 'acl_remove', '<input type="hidden" name="kind" value="' . h($a['kind']) . '"><input type="hidden" name="ref_id" value="' . (int)$a['ref_id'] . '"><button class="btn small">' . icon('x') . h(t('Прибрати')) . '</button>') ?></li>
                 <?php endforeach; ?>
             </ul>
+            <?php $usedG = array_map(fn($a) => (int)$a['ref_id'], array_filter($acl, fn($a) => $a['kind'] === 'group')); $freeG = array_filter(groups_all(), fn($g) => !in_array((int)$g['id'], $usedG, true)); ?>
+            <?php if ($freeG): ?>
+                <label><?= h(t('Відкрити ролям')) ?></label>
+                <div class="roles big">
+                    <?php foreach ($freeG as $g): ?><?= folder_form($fid, 'acl_add', '<input type="hidden" name="kind" value="group"><input type="hidden" name="ref_id" value="' . (int)$g['id'] . '"><button class="role pick g-' . (int)$g['id'] . '"><i></i>+ ' . h($g['name']) . '</button>', '') ?><?php endforeach; ?>
+                </div>
+            <?php elseif (!groups_all()): ?>
+                <p class="sub small"><?= h(t('Створіть ролі, щоб видавати доступ групам людей.')) ?> <a href="<?= h(url('admin/groups')) ?>"><?= h(t('Ролі')) ?> →</a></p>
+            <?php endif; ?>
+            <hr>
             <?= folder_form($fid, 'acl_add', '<input type="hidden" name="kind" value="all"><button class="btn">' . icon('users') . h(t('Відкрити всім користувачам')) . '</button>') ?>
             <?php if ($mods): ?><?= folder_form($fid, 'acl_add', '<input type="hidden" name="kind" value="team"><label class="grow">' . h(t('Команді модератора')) . '<select name="ref_id">' . select_options($mods, '') . '</select></label><button class="btn">' . icon('plus') . '</button>') ?><?php endif; ?>
             <?php if ($users): ?><?= folder_form($fid, 'acl_add', '<input type="hidden" name="kind" value="user"><label class="grow">' . h(t('Окремому користувачу')) . '<select name="ref_id">' . select_options($users, '') . '</select></label><button class="btn">' . icon('plus') . '</button>') ?><?php endif; ?>
@@ -133,9 +143,10 @@ function action_admin_folder(): void {
         case 'acl_remove':
             $kind = post('kind');
             $ref = $kind === 'all' ? 0 : (int)post('ref_id');
-            if (!in_array($kind, ['all', 'team', 'user'], true)) break;
+            if (!in_array($kind, ['all', 'team', 'user', 'group'], true)) break;
             if ($do === 'acl_add') {
-                if ($kind !== 'all' && !qv('SELECT COUNT(*) FROM users WHERE id = ?', [$ref])) break;
+                if ($kind === 'group' && !group_by_id($ref)) break;
+                if (in_array($kind, ['team', 'user'], true) && !qv('SELECT COUNT(*) FROM users WHERE id = ?', [$ref])) break;
                 q('INSERT OR IGNORE INTO folder_access(folder_id, kind, ref_id) VALUES(?,?,?)', [$fid, $kind, $ref]);
             } else {
                 q('DELETE FROM folder_access WHERE folder_id = ? AND kind = ? AND ref_id = ?', [$fid, $kind, $ref]);

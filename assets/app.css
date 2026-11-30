@@ -205,3 +205,37 @@ a.stat:hover{border-color:var(--accent);text-decoration:none}
 .foot{text-align:center;color:var(--muted);font-size:.78rem;padding:1.5rem}
 body.app{background:linear-gradient(to right,var(--bg2) calc(var(--side) - 1px),var(--line) calc(var(--side) - 1px),var(--line) var(--side),var(--bg) var(--side))}
 @media (max-width:900px){body.app{background:var(--bg)}}
+/* ---------- ролі (групи) ---------- */
+.roles{display:inline-flex;flex-wrap:wrap;gap:.3rem;vertical-align:middle}
+.role{--rc:#95a5a6;display:inline-flex;align-items:center;gap:.35rem;padding:.12rem .55rem .12rem .45rem;border-radius:99px;border:1px solid var(--line2);background:var(--panel2);font-size:.76rem;font-weight:600;color:var(--text);white-space:nowrap;line-height:1.5}
+.role i{width:.62rem;height:.62rem;border-radius:50%;background:var(--rc);flex-shrink:0}
+.role form{display:inline;margin:0}.role button{background:none;border:0;color:var(--muted);cursor:pointer;padding:0 0 0 .15rem;font:inherit;line-height:1}.role button:hover{color:var(--err)}
+.role-picker{display:flex;flex-wrap:wrap;gap:.45rem;margin:.4rem 0 .8rem}
+.role.pick{cursor:pointer;padding:.35rem .75rem .35rem .6rem;font-size:.85rem;opacity:.6;margin:0;transition:opacity .12s,border-color .12s}
+.role.pick input{position:absolute;opacity:0;width:0;height:0}
+.role.pick:hover{opacity:.9}.role.pick:has(input:checked){opacity:1;border-color:var(--rc);box-shadow:0 0 0 1px var(--rc) inset}
+.role.pick:has(input:focus-visible){outline:2px solid var(--accent)}
+.side-foot .roles{margin-top:-.3rem}
+.role-row{display:flex;align-items:center;gap:.9rem;padding:.75rem .2rem;border-bottom:1px solid var(--line)}.role-row:last-child{border:0}
+.role-row .swatch{width:2.2rem;height:2.2rem;border-radius:10px;background:var(--rc);flex-shrink:0;display:grid;place-items:center;color:#fff}
+.role-row .grow{min-width:0}.role-row small{color:var(--muted);display:block}
+.add-role{position:relative;display:inline-block}
+.add-role summary{list-style:none;cursor:pointer}.add-role summary::-webkit-details-marker{display:none}
+.add-role .menu{position:absolute;z-index:5;top:calc(100% + .3rem);left:0;min-width:220px;max-height:300px;overflow:auto;background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r-sm);box-shadow:var(--shadow);padding:.3rem}
+.add-role .menu form{margin:0}.add-role .menu button{display:flex;align-items:center;gap:.5rem;width:100%;background:none;border:0;color:var(--text);padding:.45rem .6rem;border-radius:7px;cursor:pointer;font:inherit;font-size:.9rem;text-align:left}
+.add-role .menu button:hover{background:var(--panel2)}.add-role .menu i{width:.7rem;height:.7rem;border-radius:50%;background:var(--rc)}
+input[type=color]{width:3rem;height:2.4rem;padding:.15rem;border:1px solid var(--line2);border-radius:var(--r-sm);background:var(--bg2);cursor:pointer;margin-top:.3rem}
+.swatches{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}
+.swatches label{margin:0;cursor:pointer}.swatches input{position:absolute;opacity:0}
+.swatches span{display:block;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--rc);border:2px solid transparent}
+.swatches input:checked+span{border-color:#fff;box-shadow:0 0 0 2px var(--rc)}
+.sw-0{--rc:#5865f2}.sw-1{--rc:#57f287}.sw-2{--rc:#fee75c}.sw-3{--rc:#eb459e}.sw-4{--rc:#ed4245}.sw-5{--rc:#3ba55c}.sw-6{--rc:#faa61a}.sw-7{--rc:#00b0f4}.sw-8{--rc:#9b59b6}.sw-9{--rc:#e67e22}.sw-10{--rc:#1abc9c}.sw-11{--rc:#95a5a6}
+.custom-color{display:flex;align-items:center;gap:.4rem;margin:0 0 0 .4rem;color:var(--muted);font-size:.85rem}.custom-color input[type=radio]{position:static;opacity:1}.custom-color input[type=color]{margin:0}
+a.role-row{color:var(--text);text-decoration:none}a.role-row:hover{background:rgba(255,255,255,.02)}
+select[multiple]{padding:.3rem}select[multiple] option{padding:.3rem .4rem;border-radius:5px}
+.roles.big{gap:.45rem;align-items:center}.roles.big .role{font-size:.86rem;padding:.3rem .5rem .3rem .6rem}
+.role-filter{display:flex;flex-wrap:wrap;gap:.4rem;margin:-.2rem 0 1rem}.role-filter a{text-decoration:none;color:var(--muted);font-size:.85rem;opacity:.65;display:inline-flex;align-items:center}
+.role-filter a.on,.role-filter a:hover{opacity:1}.role-filter>a:first-child{padding:.12rem .6rem;border:1px solid var(--line2);border-radius:99px}.role-filter>a.on:first-child{color:var(--text);border-color:var(--accent)}.role-filter a.on .role{box-shadow:0 0 0 1px var(--rc) inset;border-color:var(--rc)}
+button.role.pick{opacity:.75;font:inherit;font-size:.85rem;font-weight:600;color:var(--text)}button.role.pick:hover{opacity:1;border-color:var(--rc)}
+.fc-acl .role{font-size:.72rem}
+.swatches .custom-color input[type=color]{position:static;opacity:1;width:2.4rem;height:1.9rem}
