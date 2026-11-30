@@ -13,6 +13,11 @@ function page_login(): void {
     if (current_user()) redirect(url('files'));
     $idle = idle_session();
     $u = null;
+    if ($idle && (q1('SELECT role FROM users WHERE id = ?', [$idle['user_id']])['role'] ?? '') === 'admin') {
+        // Адміністратор входить паролем і кодом 2FA, а не ключем
+        page_admin_reauth($idle);
+        return;
+    }
     render_page_start(t('Вхід'));
     ?>
     <div class="auth-wrap">
@@ -300,6 +305,31 @@ function page_status(): void {
             <label><?= h(t('Код заявки')) ?><input type="text" name="code" required maxlength="20" placeholder="XXXX-XXXX-XXXX" autocomplete="off" class="mono"></label>
             <button type="submit" class="btn primary wide"><?= icon('search') ?><?= h(t('Перевірити')) ?></button>
         </form>
+    </div>
+    <?php
+    render_page_end();
+}
+
+/** Повторний вхід адміністратора після бездіяльності: пароль + 2FA (форма веде на його секретну адресу). */
+function page_admin_reauth(array $idle): void {
+    $u = q1('SELECT login FROM users WHERE id = ?', [$idle['user_id']]);
+    render_page_start(t('Вхід адміністратора'));
+    ?>
+    <div class="auth-wrap">
+        <div class="card auth">
+            <div class="auth-icon admin"><?= icon('shield') ?></div>
+            <h1><?= h(t('Вхід адміністратора')) ?></h1>
+            <div class="flash flash-warn"><?= icon('clock') ?><span>
+                <?= h(t('Сесію призупинено через бездіяльність. Завантаження, що вже йдуть, тривають — увійдіть знову паролем і кодом 2FA, інакше їх буде перервано.')) ?>
+                <b class="countdown" data-countdown="<?= session_reauth_left($idle) ?>"></b>
+            </span></div>
+            <form method="post" action="<?= h(url('adm-' . cfg('admin_slug'))) ?>" autocomplete="off">
+                <label><?= h(t('Логін')) ?><input type="text" name="login" required maxlength="64" autocomplete="username" value="<?= h($u['login'] ?? '') ?>"></label>
+                <label><?= h(t('Пароль')) ?><input type="password" name="password" required autocomplete="current-password" autofocus></label>
+                <label><?= h(t('Код з додатку (6 цифр) або резервний код')) ?><input type="text" name="code" required maxlength="20" inputmode="numeric" autocomplete="one-time-code" class="mono otp"></label>
+                <button type="submit" class="btn primary wide lg"><?= icon('lock') ?><?= h(t('Увійти')) ?></button>
+            </form>
+        </div>
     </div>
     <?php
     render_page_end();

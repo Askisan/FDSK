@@ -35,6 +35,11 @@ function page_admin(): void {
         . stat_tile('lock', qv("SELECT COUNT(*) FROM audit WHERE action = 'login_failed' AND ts > ?", [$now - 86400]), t('Невдалих входів за 24 год'), url('admin/audit', ['action' => 'login_failed']))
         . '</div>';
     if (!setting('np_city')) echo '<div class="flash flash-warn">' . icon('alert') . '<span>' . h(t('Вкажіть адресу Нової пошти для отримання ключів у налаштуваннях.')) . ' <a href="' . h(url('admin/settings')) . '">' . h(t('Налаштування')) . ' →</a></span></div>';
+    if (is_file(dirname(__DIR__, 2) . '/upd.php')) {
+        echo version_compare(setting('app_version') ?: '2.0.0', FDSK_VERSION, '<')
+            ? '<div class="flash flash-warn">' . icon('refresh') . '<span>' . h(t('Файли оновлено до версії {0}. Завершіть оновлення:', FDSK_VERSION)) . ' <a href="' . h(base_path() . (cfg('pretty_urls') ? '/upd' : '/upd.php')) . '"><b>' . h(t('відкрити майстер оновлення')) . ' →</b></a></span></div>'
+            : '<div class="flash flash-err">' . icon('alert') . '<span>' . h(t('Файл upd.php досі лежить на сервері. Видаліть його.')) . '</span></div>';
+    }
     if (is_file(dirname(__DIR__, 2) . '/install.php')) echo '<div class="flash flash-err">' . icon('alert') . '<span>' . h(t('Файл install.php досі лежить на сервері. Видаліть його.')) . '</span></div>';
     echo '<div class="card"><div class="card-head"><h2>' . h(t('Останні події')) . '</h2><a href="' . h(url('admin/audit')) . '">' . h(t('Увесь журнал')) . ' →</a></div>';
     audit_table(q('SELECT * FROM audit ORDER BY id DESC LIMIT 12')->fetchAll());
@@ -98,7 +103,7 @@ function page_admin_online(): void {
     echo '<div class="card">';
     if (!$rows) echo empty_state('activity', t('Нікого немає.'));
     else {
-        echo '<div class="table-wrap"><table class="tbl"><thead><tr><th>' . h(t('Користувач')) . '</th><th>' . h(t('Роль')) . '</th><th>IP</th><th>' . h(t('Стан')) . '</th><th>' . h(t('Вхід')) . '</th><th>' . h(t('Остання активність')) . '</th><th></th></tr></thead><tbody>';
+        echo '<div class="table-wrap"><table class="tbl"><thead><tr><th>' . h(t('Користувач')) . '</th><th>' . h(t('Тип')) . '</th><th>IP</th><th>' . h(t('Стан')) . '</th><th>' . h(t('Вхід')) . '</th><th>' . h(t('Остання активність')) . '</th><th></th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $me = $r['id'] === current_session()['id'];
             $state = session_state($r);

@@ -149,6 +149,12 @@
     });
   });
 
+  // ---------- свій колір ролі: вибір кольору одразу позначає варіант «свій» ----------
+  document.querySelectorAll('input[name=custom_color]').forEach(function (inp) {
+    var radio = inp.parentNode.querySelector('input[type=radio][value=custom]');
+    ['input', 'change', 'click'].forEach(function (e) { inp.addEventListener(e, function () { if (radio) radio.checked = true; }); });
+  });
+
   // ---------- QR-код (2FA) ----------
   document.querySelectorAll('[data-qr]').forEach(function (el) {
     if (typeof qrcode !== 'function') return;
@@ -171,7 +177,7 @@
   // ---------- присутність на сайті ----------
   var hbUrl = body.getAttribute('data-hb');
   if (!hbUrl) return;
-  var onLoginPage = !!loginForm;
+  var onLoginPage = !!loginForm || !!document.querySelector('[data-countdown]'); // уже на сторінці повторного входу
   var active = true;
   ['mousemove', 'keydown', 'scroll', 'touchstart', 'click'].forEach(function (n) {
     window.addEventListener(n, function () { active = true; }, { passive: true });

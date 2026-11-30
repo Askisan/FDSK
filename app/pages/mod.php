@@ -199,15 +199,16 @@ function page_mod_users(): void {
     $u = require_login(['moderator']);
     session_touch(true);
     $users = q("SELECT * FROM users WHERE moderator_id = ? AND role = 'user' ORDER BY login", [$u['id']])->fetchAll();
+    $gmap = user_groups_map(array_column($users, 'id'));
     render_page_start(t('Моя команда'), 'team/users');
     page_header(t('Моя команда'), 'users', h(t('Користувачів: {0}', count($users))));
     echo '<div class="card">';
     if (!$users) echo empty_state('users', t('У вашій команді ще немає користувачів.'));
     else {
-        echo '<div class="table-wrap"><table class="tbl"><thead><tr><th>' . h(t('Логін')) . '</th><th>' . h(t('Ім’я')) . '</th><th>' . h(t('Статус')) . '</th><th>' . h(t('Доступ до')) . '</th><th>' . h(t('Останній вхід')) . '</th><th></th></tr></thead><tbody>';
+        echo '<div class="table-wrap"><table class="tbl"><thead><tr><th>' . h(t('Логін')) . '</th><th>' . h(t('Ім’я')) . '</th><th>' . h(t('Ролі')) . '</th><th>' . h(t('Статус')) . '</th><th>' . h(t('Доступ до')) . '</th><th>' . h(t('Останній вхід')) . '</th><th></th></tr></thead><tbody>';
         foreach ($users as $usr) {
             $online = (int)qv('SELECT COUNT(*) FROM sessions WHERE user_id = ? AND revoked = 0 AND superseded_by IS NULL AND last_heartbeat > ?', [$usr['id'], time() - setting_int('heartbeat_grace_s')]);
-            echo '<tr><td><span class="dot ' . ($online ? 'on' : '') . '"></span><b>' . h($usr['login']) . '</b></td><td>' . h($usr['display_name']) . '</td><td>' . badge(status_label($usr['status']), 'st-' . $usr['status']) . '</td>'
+            echo '<tr><td><span class="dot ' . ($online ? 'on' : '') . '"></span><b>' . h($usr['login']) . '</b></td><td>' . h($usr['display_name']) . '</td><td>' . role_chips($gmap[(int)$usr['id']] ?? []) . '</td><td>' . badge(status_label($usr['status']), 'st-' . $usr['status']) . '</td>'
                 . '<td>' . h(fmt_time($usr['access_until'] ? (int)$usr['access_until'] : null)) . '</td><td>' . h(fmt_time($usr['last_login_at'] ? (int)$usr['last_login_at'] : null)) . '</td>'
                 . '<td class="nowrap"><form method="post" action="' . h(url('team/user-action')) . '" class="inline">' . csrf_field()
                 . '<input type="hidden" name="id" value="' . (int)$usr['id'] . '">'

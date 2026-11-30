@@ -15,10 +15,13 @@ $cfgFile = $appDir . '/config.php';
 $keyFile = $appDir . '/install.key';
 
 if (is_file($cfgFile)) {
+    // Сайт уже встановлено (наприклад, install.php потрапив на сервер разом з оновленням) — прибираємо себе
+    @unlink(__FILE__);
     http_response_code(404);
-    exit('FDSK is already installed. Delete install.php. / FDSK вже встановлено. Видаліть install.php.');
+    exit('FDSK is already installed — to update, open /upd. / FDSK вже встановлено — для оновлення відкрийте /upd.');
 }
 
+require $appDir . '/version.php';
 require $appDir . '/lib/util.php';
 require $appDir . '/lib/i18n.php';
 require $appDir . '/lib/db.php';
@@ -150,7 +153,8 @@ if (!$errors && $step === '2' && isset($_POST['code'])) {
         file_put_contents($d['storage'] . '/index.html', '');
         $pdo = db();
         foreach (db_schema() as $sql) $pdo->exec($sql);
-        $pdo->prepare('INSERT INTO settings(key, value) VALUES(?, ?)')->execute(['schema_version', '2']);
+        $pdo->prepare('INSERT INTO settings(key, value) VALUES(?, ?)')->execute(['schema_version', (string)FDSK_SCHEMA]);
+        $pdo->prepare('INSERT INTO settings(key, value) VALUES(?, ?)')->execute(['app_version', FDSK_VERSION]);
         $codes = recovery_codes_generate();
         $pdo->prepare("INSERT INTO users(login, role, display_name, password_hash, totp_secret_enc, recovery_codes, status, webauthn_handle, created_at) VALUES(?, 'admin', ?, ?, ?, ?, 'active', ?, ?)")
             ->execute([$d['login'], t('Адміністратор'), $d['password_hash'], enc_str($d['totp'], 'totp'), recovery_codes_hash($codes), b64u(random_bytes(32)), time()]);
@@ -162,6 +166,7 @@ if (!$errors && $step === '2' && isset($_POST['code'])) {
         rename($tmp, $cfgFile);
         @unlink($keyFile);
         $adminUrl = $d['base_url'] . ($d['pretty'] ? '/adm-' : '/index.php?r=adm-') . $GLOBALS['FDSK_CFG']['admin_slug'];
+        @unlink(__DIR__ . '/upd.php'); // майстер оновлення новій установці не потрібен
         $selfDeleted = !empty($_POST['delete_self']) && @unlink(__FILE__);
         session_destroy();
         page('<div class="flash flash-ok"><span>' . h(t('FDSK встановлено.')) . '</span></div>'

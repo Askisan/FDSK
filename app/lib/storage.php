@@ -66,7 +66,8 @@ function folders_for_user(array $u): array {
     }
     return q("SELECT DISTINCT f.* FROM folders f JOIN folder_access a ON a.folder_id = f.id
               WHERE a.kind = 'all' OR (a.kind = 'team' AND a.ref_id = ? AND ? > 0) OR (a.kind = 'user' AND a.ref_id = ?)
-              ORDER BY f.name", [user_team_id($u), user_team_id($u), $u['id']])->fetchAll();
+                 OR (a.kind = 'group' AND a.ref_id IN (SELECT group_id FROM user_groups WHERE user_id = ?))
+              ORDER BY f.name", [user_team_id($u), user_team_id($u), $u['id'], $u['id']])->fetchAll();
 }
 
 function user_can_folder(array $u, int $folderId): bool {
@@ -80,6 +81,7 @@ function folder_access_list(int $folderId): array {
 
 function folder_access_label(array $a): string {
     if ($a['kind'] === 'all') return t('Усі користувачі');
+    if ($a['kind'] === 'group') return t('Роль: {0}', group_by_id((int)$a['ref_id'])['name'] ?? '#' . $a['ref_id']);
     $u = q1('SELECT login, display_name FROM users WHERE id = ?', [$a['ref_id']]);
     $name = $u ? ($u['display_name'] ?: $u['login']) . ' (' . $u['login'] . ')' : '#' . $a['ref_id'];
     return $a['kind'] === 'team' ? t('Команда: {0}', $name) : t('Користувач: {0}', $name);
@@ -87,4 +89,10 @@ function folder_access_label(array $a): string {
 
 function storage_usage(): int {
     return (int)qv('SELECT COALESCE(SUM(size), 0) FROM files');
+}
+
+/** Як folder_access_label, але для ролі — кольоровий чип. */
+function folder_access_html(array $a): string {
+    if ($a['kind'] === 'group' && ($g = group_by_id((int)$a['ref_id']))) return role_chip($g);
+    return badge(folder_access_label($a), $a['kind'] === 'all' ? 'st-active' : '');
 }

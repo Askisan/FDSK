@@ -21,6 +21,7 @@ $routes = [
     'heartbeat' => ['public', 'api_heartbeat'],
     'leave' => ['public', 'api_leave'],
     'lang' => ['public', 'action_lang'],
+    'roles.css' => ['admin_groups', 'action_roles_css'],
     // користувачі
     'files' => ['files', 'page_files'],
     'download' => ['files', 'action_download'],
@@ -41,6 +42,9 @@ $routes = [
     'admin/user/action' => ['admin_users', 'action_admin_user'],
     'admin/key/begin' => ['admin_users', 'api_key_begin'],
     'admin/key/finish' => ['admin_users', 'api_key_finish'],
+    'admin/groups' => ['admin_groups', 'page_admin_groups'],
+    'admin/group' => ['admin_groups', 'page_admin_group'],
+    'admin/group/action' => ['admin_groups', 'action_admin_group'],
     'admin/folders' => ['admin_files', 'page_admin_folders'],
     'admin/folder' => ['admin_files', 'page_admin_folder'],
     'admin/folder/action' => ['admin_files', 'action_admin_folder'],

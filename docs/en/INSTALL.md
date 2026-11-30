@@ -30,6 +30,7 @@ Layout after unpacking:
 public_html/
 ├── index.php        ← single entry point
 ├── install.php      ← installation wizard (deletes itself)
+├── upd.php          ← update wizard (removed automatically on a fresh install)
 ├── .htaccess        ← access rules and clean URLs
 ├── assets/          ← styles, scripts
 └── app/             ← code (blocked from the browser)
@@ -93,9 +94,20 @@ The wizard itself checks whether `app/` is blocked and warns you if it is not.
 
 ## Updating
 
-1. Back up the storage directory and `app/config.php`.
-2. Upload the new version and replace all files **except** `app/config.php`. Do not upload `install.php` (or delete it after copying).
-3. Open the site — the database schema is upgraded automatically.
+Example: from 2.0.0 to 2.1.0.
+
+1. **Back up** (recommended): the storage directory and `app/config.php`.
+2. **Replace the files.** Unpack the new archive and upload **all** files to the host, overwriting, including the hidden `.htaccess` (FileZilla: Server → Force showing hidden files). `app/config.php` and the storage are not in the archive — they stay unchanged.
+3. **Sign in as administrator** at your secret address. A yellow “Finish the update” banner appears on the dashboard.
+4. **Open `https://your-site/upd`** (or click the link in the banner). The wizard shows the current and new version, what's new and what will be done.
+5. Press **Next — update**. The database structure is upgraded (data, files, keys and users are not changed), the version is recorded, and `upd.php` and `install.php` delete themselves.
+
+Good to know:
+
+- The site works right after replacing the files — the database is upgraded automatically on first load. `upd.php` records the version and cleans up service files.
+- `upd.php` opens only for the administrator. Everyone else just sees a request to sign in.
+- If the host does not allow deleting `upd.php`, the wizard says so — delete it manually.
+- If you upload older files over a newer version, the wizard refuses to update.
 
 ## Backups
 

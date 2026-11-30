@@ -1,7 +1,7 @@
 <?php
 defined('FDSK') || exit;
 
-const FDSK_VERSION = '2.0.0';
+require_once __DIR__ . '/version.php';
 
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
@@ -27,6 +27,7 @@ require_once __DIR__ . '/lib/webauthn.php';
 require_once __DIR__ . '/lib/storage.php';
 require_once __DIR__ . '/lib/view.php';
 require_once __DIR__ . '/lib/apps.php';
+require_once __DIR__ . '/lib/groups.php';
 
 ini_set('error_log', storage_path('logs') . '/php_errors.log');
 
@@ -41,7 +42,9 @@ set_exception_handler(function (Throwable $e) {
 });
 
 send_security_headers();
-if (setting('schema_version') !== '2') { db_migrate(); setting_set('schema_version', '2'); }
+// Схема оновлюється автоматично, щоб сайт працював одразу після заміни файлів;
+// upd.php показує адміністратору, що змінилось, і фіксує версію.
+if ((int)setting('schema_version') < FDSK_SCHEMA) db_migrate();
 enforce_https();
 check_ip_ban();
 maintenance_cleanup();
