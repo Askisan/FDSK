@@ -1,198 +1,72 @@
-# FDSK – DSK Secure File Server
+# FDSK v2 — захищене файлове сховище
 
-**FDSK** (DSK Secure File Server) — це захищений веб-сервер для локального зберігання та обміну файлами з розмежуванням прав доступу. Проєкт розроблений на PHP і призначений для використання у внутрішніх мережах, де важлива простота, безпека та контроль доступу.
+**FDSK** — закрите файлове сховище на чистому PHP для звичайного хостингу (без VPS, без Composer, без зовнішніх сервісів).
+Вхід для користувачів — **лише апаратним FIDO2-ключем**, для адміністратора — пароль + 2FA (TOTP).
 
-## 🔐 Можливості
+## Можливості
 
-* **Ролі доступу:**
+- 🔑 **Вхід FIDO2 / WebAuthn** (YubiKey, Token2, Feitian тощо) з PIN-кодом ключа. Паролів у користувачів немає.
+- 🛡️ **Адміністратор**: секретна адреса входу + пароль + код TOTP (Google Authenticator / Aegis / 2FAS) + одноразові резервні коди.
+- 📝 **Реєстрація за заявкою** (як у військових системах):
+  1. заявник заповнює анкету з фото військового квитка й телефоном відповідального;
+  2. заявка автоматично потрапляє до **модератора**, чий телефон указано; якщо збігу немає — це «випадкова реєстрація», вона підсвічується і **видаляється через 7 днів**;
+  3. модератор/адміністратор схвалює — заявник за кодом заявки бачить інструкції: купити FIDO-ключ і надіслати Новою поштою на вказане відділення;
+  4. адміністратор реєструє ключ на користувача і відправляє назад (ТТН видно заявнику);
+  5. після першого входу заявка позначається активованою, фото документа видаляється.
+- 👥 **Модератори** бачать заявки й користувачів лише своєї команди, можуть схвалювати, блокувати, завершувати сесії.
+- 🗂 **Папки з правами**: усім / команді модератора / окремим користувачам.
+- 🔒 **Шифрування**: файли, анкети та фото зберігаються зашифрованими (XChaCha20-Poly1305, libsodium). Ключ — в `app/config.php`, окремо від сховища.
+- ⏏️ **Завантаження обривається**, якщо користувач закрив сторінку, пішов із сайту, вийшов, був заблокований або адміністратор завершив його сесію.
+- 📢 **Оголошення** для авторизованих користувачів з розкладом показу (з’являються в усіх, хто онлайн, без перезавантаження).
+- 📜 Журнал дій, 🟢 онлайн-сесії з примусовим завершенням, 🚫 бани IP, автоматичний бан за перебір, налаштування.
 
-  * **Користувач** (пароль: `12345`):
+## Встановлення
 
-    * Перегляд локальних файлів
-    * Завантаження файлів
-    * Вихід з облікового запису
-  * **Адміністратор** (пароль задається у `inc/config.php`):
+**Вимоги:** PHP 8.0+, розширення `pdo_sqlite`, `sodium`, `openssl`, `mbstring` (бажано `gd`), **HTTPS** (FIDO-ключі без HTTPS не працюють).
 
-    * Усі можливості користувача
-    * Завантаження нових файлів
-    * Видалення існуючих файлів
-    * Зміна паролів користувачів
-    * Перегляд та керування анонімними формами
+1. Завантажте вміст архіву в каталог сайту (наприклад `public_html/`).
+2. Відкрийте `https://ваш-сайт/install.php`.
+3. Майстер створить файл `app/install.key` — відкрийте його у файловому менеджері хостингу / FTP і введіть код (це захищає від стороннього, який відкриє установник раніше за вас).
+4. Вкажіть адресу сайту, каталог сховища (за замовчуванням — **поза** `public_html`), логін і пароль адміністратора.
+5. Відскануйте QR-код у додатку 2FA і введіть код.
+6. **Збережіть** секретну адресу входу адміністратора та резервні коди. `install.php` видаляється автоматично.
 
-* **Анонімна передача файлів:**
+### Nginx
 
-  * Можливість надсилати файли без авторизації через `anon_form.php`
-  * Перегляд усіх надісланих анонімних форм у `anon_list.php`
+`.htaccess` працює лише на Apache/LiteSpeed. Для nginx додайте:
 
-* **Безпека:**
+```nginx
+location ~ ^/(app|fdsk_storage)(/|$) { deny all; return 404; }
+location ~ /\.                     { deny all; return 404; }
+location ~ \.php$ { if ($uri !~ ^/(index|install)\.php$) { return 404; } include fastcgi_params; ... }
+```
 
-  * Система фільтрації файлів (`global_filter.php`)
-  * Блокування IP-адрес та користувачів (`banned.php`, `banned.txt`)
-  * Сесії та базова авторизація без використання бази даних
+Кожен службовий PHP-файл також захищений від прямого виклику (`defined('FDSK') || exit`).
 
-## 📂 Структура
+## Безпека — що зроблено
 
-* `index.php` — сторінка входу
-* `upload.php` — завантаження файлів (тільки для адміністратора)
-* `download.php` — завантаження файлів
-* `admin_panel.php` — адмін-панель
-* `manage_users.php` — керування обліковими записами
-* `anon_form.php` — форма для анонімного завантаження
-* `anon_list.php` — список анонімних завантажень
-* `banned.php` / `banned.txt` — система блокування
-* `global_filter.php` — фільтрація потенційно шкідливих файлів
-* `style.css` — стилі інтерфейсу
-* `bg.js` — візуальні ефекти (фон та анімації)
+| Захід | Реалізація |
+|---|---|
+| Автентифікація користувачів | WebAuthn, перевірка підпису ES256/EdDSA/RS256, rpId, origin, лічильника (виявлення клонованих ключів), PIN |
+| Адміністратор | Argon/bcrypt-хеш пароля, TOTP із захистом від повторного коду, резервні коди, блокування облікового запису на 30 хв після 10 невдач |
+| Сесії | Випадковий токен у cookie `__Host-` (HttpOnly, Secure, SameSite=Strict), у БД — лише хеш; прив’язка до браузера; бездіяльність, максимальний час, вихід при закритті сторінки |
+| Перебір | Ліміт спроб по IP → тимчасовий бан; однакова відповідь для існуючих/неіснуючих логінів |
+| Веб-атаки | CSRF-токени, суворий CSP без inline-скриптів, X-Frame-Options, HSTS, Referrer-Policy, екранування виводу, підготовлені SQL-запити |
+| Завантаження | Імена файлів випадкові, вміст зашифрований, поза веб-каталогом; фото перевіряються за вмістом і перекодовуються (видаляються EXIF/GPS) |
+| Дані | Анкети, контакти, секрет 2FA — зашифровані; випадкові та відхилені заявки видаляються автоматично |
 
-## ⚙️ Встановлення
+### Обмеження, про які варто знати
 
-1. **Вимоги:**
+- Обрив завантаження відбувається на сервері; частина файлу, що вже в мережевих буферах (зазвичай кілька МБ), до клієнта все одно дійде, але браузер позначить завантаження як невдале.
+- Хто має доступ до хостингу (FTP/панель) — має доступ і до `app/config.php` з ключем шифрування. Захищайте обліковий запис хостингу 2FA.
+- Атестація ключів не перевіряється: те, що ключ апаратний, гарантує процес (ключ фізично проходить через адміністратора).
 
-   * PHP 8.0 або вище
-   * Веб-сервер (Apache, Nginx тощо)
-   * Внутрішня або локальна мережа (рекомендовано)
+## Ліцензія
 
-2. **Кроки:**
-
-   * Склонуйте репозиторій:
-
-     ```bash
-     git clone https://github.com/Askisan/FDSK.git
-     ```
-   * Перенесіть файли до веб-каталогу вашого сервера
-   * Надайте права на запис/читання, якщо потрібно
-
-3. **Налаштування:**
-
-   * За потреби змініть паролі у відповідних файлах
-   * Додайте або змініть IP-адреси в `banned.txt`
-   * Налаштуйте правила фільтрації в `global_filter.php`
-
-## 🛡️ Налаштування безпеки (обов’язково)
-
-1. **Пароль адміністратора.** Скопіюйте `inc/config.example.php` у `inc/config.php` і вставте хеш:
-   ```bash
-   php -r "echo password_hash('ВАШ_НАДІЙНИЙ_ПАРОЛЬ', PASSWORD_DEFAULT), PHP_EOL;"
-   ```
-   Поки `inc/config.php` немає, вхід адміністратора вимкнено.
-2. **Закриття службових каталогів.** `data/`, `users/`, `anon_forms/`, `anon_photos/`, `logs/`, `bans/`, `inc/`
-   не повинні бути доступні з браузера. Для Apache це роблять файли `.htaccess` (потрібен `AllowOverride All`).
-   Для **nginx** `.htaccess` не працює — додайте у конфіг:
-   ```nginx
-   location ~ ^/(.*/)?(data|users|anon_forms|anon_photos|logs|bans|inc)(/|$) { deny all; }
-   location ~ /\. { deny all; }
-   location ~ \.(json|txt|pass|log|iplog|md)$ { deny all; }
-   ```
-3. Паролі користувачів зберігаються як хеші (`password_hash`). Старі паролі у відкритому вигляді
-   автоматично перетворюються на хеш при першому вході.
-
-## 🧪 Як користуватися
-
-* Перейдіть за адресою (наприклад: `http://localhost/FDSK/`)
-* Увійдіть з обліковими даними:
-
-  * Користувач: `user` / Пароль: `12345`
-  * Адмін: пароль, хеш якого вказано в `inc/config.php`
-* Користуйтеся можливостями відповідно до вашої ролі
-
-## 📄 Ліцензія
-
-Цей проєкт поширюється за ліцензією [GNU GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Ви можете вільно використовувати, змінювати та розповсюджувати програму відповідно до умов ліцензії.
+GNU GPL-3.0. Бібліотека QR-кодів `assets/qrcode.js` — © Kazuhiko Arase, MIT.
 
 ---
 
-# FDSK – DSK Secure File Server
+## English (short)
 
-**FDSK** (DSK Secure File Server) is a secure local web server for storing and managing files with role-based access control. This PHP-based project is designed for internal or private networks where simplicity, safety, and access control are required.
-
-## 🔐 Features
-
-* **Access Roles:**
-
-  * **User** (password: `12345`):
-
-    * View available files
-    * Download files
-    * Log out
-  * **Administrator** (password set in `inc/config.php`):
-
-    * All user permissions
-    * Upload new files
-    * Delete existing files
-    * Change user and admin passwords
-    * View and manage anonymous submissions
-
-* **Anonymous Uploads:**
-
-  * Upload files without logging in via `anon_form.php`
-  * View anonymous uploads via `anon_list.php`
-
-* **Security:**
-
-  * File filtering via `global_filter.php`
-  * IP/user banning system (`banned.php`, `banned.txt`)
-  * Session handling and simple password authentication
-  * No database required
-
-## 📂 Project Structure
-
-* `index.php` — login screen
-* `upload.php` — upload files (admin only)
-* `download.php` — file downloads
-* `admin_panel.php` — admin dashboard
-* `manage_users.php` — user management
-* `anon_form.php` — anonymous upload form
-* `anon_list.php` — list of anonymous files
-* `banned.php` / `banned.txt` — banned IP list and logic
-* `global_filter.php` — file type filtering
-* `style.css` — UI styling
-* `bg.js` — visual effects for background and transitions
-
-## ⚙️ Installation
-
-1. **Requirements:**
-
-   * PHP 8.0 or newer
-   * Web server (e.g., Apache, Nginx)
-   * Local or internal network (recommended)
-
-2. **Steps:**
-
-   * Clone the repository:
-
-     ```bash
-     git clone https://github.com/Askisan/FDSK.git
-     ```
-   * Move the contents to your web server’s root directory
-   * Ensure proper read/write permissions are set
-
-3. **Configuration:**
-
-   * Update login credentials if needed
-   * Edit `banned.txt` to block specific IP addresses
-   * Adjust file upload rules in `global_filter.php`
-
-## 🛡️ Security setup (required)
-
-1. **Admin password.** Copy `inc/config.example.php` to `inc/config.php` and paste the hash:
-   ```bash
-   php -r "echo password_hash('YOUR_STRONG_PASSWORD', PASSWORD_DEFAULT), PHP_EOL;"
-   ```
-   Admin login is disabled until `inc/config.php` exists.
-2. **Block service directories.** `data/`, `users/`, `anon_forms/`, `anon_photos/`, `logs/`, `bans/`, `inc/`
-   must not be reachable from the browser. On Apache the `.htaccess` files handle this (`AllowOverride All` is required).
-   On **nginx** `.htaccess` is ignored — add the `location ... { deny all; }` rules shown in the Ukrainian section above.
-3. User passwords are stored as hashes (`password_hash`); legacy plaintext passwords are rehashed on first login.
-
-## 🧪 Usage
-
-* Open your browser and go to `http://localhost/FDSK/` (or your server address)
-* Log in using the provided credentials:
-
-  * User: `user` / Password: `12345`
-  * Admin: the password whose hash is set in `inc/config.php`
-* Use the interface according to your role to manage or access files
-
-## 📄 License
-
-This project is licensed under the [GNU GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). You are free to use, modify, and distribute the software in compliance with the license terms.
+FDSK v2 is a closed file vault in plain PHP for shared hosting. Users sign in **only with FIDO2 hardware keys**; the single administrator uses a secret login URL + password + TOTP. Access is granted through an application → moderator/admin review → hardware key shipped and registered by the admin. Files and personal data are encrypted at rest; downloads are aborted server-side when the user leaves the site or the session ends. Install by uploading the files and opening `install.php` (requires PHP 8.0+, pdo_sqlite, sodium, openssl, HTTPS).

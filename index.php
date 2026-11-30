@@ -1,102 +1,66 @@
 <?php
-require_once __DIR__ . '/inc/protect.php';
-isBanned();
+// FDSK v2 — захищене файлове сховище. Єдина точка входу.
+define('FDSK', true);
+require __DIR__ . '/app/bootstrap.php';
 
-$role = $_SESSION['role'] ?? '';
-if (!$role) {
-    header("Location: login.php");
+$route = is_string($_GET['r'] ?? null) ? $_GET['r'] : '';
+
+$routes = [
+    // публічні
+    'login' => ['public', 'page_login'],
+    'login_begin' => ['public', 'api_login_begin'],
+    'login_finish' => ['public', 'api_login_finish'],
+    'apply' => ['public', 'page_apply'],
+    'status' => ['public', 'page_status'],
+    'logout' => ['public', 'action_logout'],
+    'heartbeat' => ['public', 'api_heartbeat'],
+    'leave' => ['public', 'api_leave'],
+    // користувачі
+    'files' => ['files', 'page_files'],
+    'download' => ['files', 'action_download'],
+    // модератори та адміністратор
+    'mod_apps' => ['mod', 'page_mod_apps'],
+    'mod_users' => ['mod', 'page_mod_users'],
+    'mod_user_action' => ['mod', 'action_mod_user'],
+    'app' => ['mod', 'page_app'],
+    'app_action' => ['mod', 'action_app'],
+    'app_photo' => ['mod', 'action_app_photo'],
+    // адміністратор
+    'admin' => ['admin', 'page_admin'],
+    'admin_apps' => ['admin', 'page_admin_apps'],
+    'admin_users' => ['admin_users', 'page_admin_users'],
+    'admin_user' => ['admin_users', 'page_admin_user'],
+    'admin_user_new' => ['admin_users', 'page_admin_user_new'],
+    'admin_user_action' => ['admin_users', 'action_admin_user'],
+    'key_begin' => ['admin_users', 'api_key_begin'],
+    'key_finish' => ['admin_users', 'api_key_finish'],
+    'admin_folders' => ['admin_files', 'page_admin_folders'],
+    'admin_folder' => ['admin_files', 'page_admin_folder'],
+    'admin_folder_action' => ['admin_files', 'action_admin_folder'],
+    'admin_online' => ['admin', 'page_admin_online'],
+    'admin_audit' => ['admin', 'page_admin_audit'],
+    'admin_bans' => ['admin', 'page_admin_bans'],
+    'admin_announce' => ['admin', 'page_admin_announce'],
+    'admin_settings' => ['admin', 'page_admin_settings'],
+    'admin_security' => ['admin', 'page_admin_security'],
+];
+
+// Секретна адреса входу адміністратора (згенерована під час встановлення)
+if ($route !== '' && hash_equals('adm-' . cfg('admin_slug'), $route)) {
+    require __DIR__ . '/app/pages/admin_login.php';
+    page_admin_login();
     exit;
 }
 
-$dataDir = fdsk_dir('data');
-$files = array_filter(scandir($dataDir), function ($f) {
-    return $f[0] !== '.' && $f !== 'index.html' && !str_ends_with($f, '.txt');
-});
-?>
+if ($route === '') {
+    redirect(url(current_user() ? 'files' : 'login'));
+}
 
-<!DOCTYPE html>
-<html lang="uk">
-<head>
-    <meta charset="UTF-8">
-    <title>📁 Файли</title>
-    <link rel="stylesheet" href="style.css">
-    <style>
-        .top-right {
-            position: absolute;
-            top: 15px;
-            right: 20px;
-        }
-        .admin-btn {
-            background: #800000;
-            color: white;
-            padding: 8px 14px;
-            border-radius: 6px;
-            text-decoration: none;
-            font-weight: bold;
-        }
-        .admin-btn:hover {
-            background: #a00000;
-        }
-        .file-list li {
-            margin-bottom: 10px;
-            padding-bottom: 10px;
-            border-bottom: 1px dashed #444;
-        }
-        .file-desc {
-            color: #999;
-            margin-top: 4px;
-            font-size: 13px;
-        }
-    </style>
-</head>
-<body>
-<canvas id="bg"></canvas>
+if (!isset($routes[$route])) {
+    http_response_code(404);
+    exit('404');
+}
 
-<?php if ($role === 'admin'): ?>
-    <div class="top-right">
-        <a href="admin_panel.php" class="admin-btn">⚙️ Адмін-панель</a>
-    </div>
-<?php endif; ?>
-
-<div class="container">
-    <h1>📁 Локальні файли</h1>
-
-    <?php if ($role === 'admin'): ?>
-        <form action="upload.php" method="POST" enctype="multipart/form-data" class="upload-form">
-            <input type="file" name="file" required><br>
-            <input type="text" name="description" placeholder="Опис (необов’язково)" style="width: 100%; margin-top: 5px;"><br>
-            <button type="submit" style="margin-top: 8px;">⬆️ Завантажити</button>
-        </form>
-    <?php endif; ?>
-
-    <ul class="file-list">
-        <?php foreach ($files as $file): ?>
-            <li>
-                <a href="download.php?f=<?= urlencode($file) ?>" download><?= htmlspecialchars($file) ?></a>
-                <?php
-                $descFile = $dataDir . '/' . $file . '.txt';
-                if (file_exists($descFile)):
-                    $desc = file_get_contents($descFile);
-                ?>
-                    <div class="file-desc">📄 <?= nl2br(htmlspecialchars($desc)) ?></div>
-                <?php endif; ?>
-                <?php if ($role === 'admin'): ?>
-                    <a href="delete.php?f=<?= urlencode($file) ?>" class="delete">✖</a>
-                <?php endif; ?>
-            </li>
-        <?php endforeach; ?>
-    </ul>
-
-    <form action="logout.php" method="POST">
-        <button type="submit" class="logout">🚪 Вийти</button>
-    </form>
-</div>
-
-<script src="bg.js"></script>
-<script>
-    document.querySelector("form.logout").addEventListener("submit", function () {
-        setTimeout(() => window.close(), 500);
-    });
-</script>
-</body>
-</html>
+[$file, $fn] = $routes[$route];
+require __DIR__ . '/app/pages/' . $file . '.php';
+$fn();

@@ -1,16 +1,27 @@
-# FDSK: закриваємо службові каталоги та файли від прямого доступу.
+# FDSK v2 — доступ із браузера лише до index.php, install.php та assets/.
 Options -Indexes
+DirectoryIndex index.php
+ServerSignature Off
 
-# Каталоги з даними, паролями, анкетами, логами та банами
-RedirectMatch 403 ^/(.*/)?(data|users|anon_forms|anon_photos|logs|bans|inc)(/.*)?$
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_flag session.use_strict_mode On
+</IfModule>
 
-# Приховані файли (.git, .htaccess тощо)
-RedirectMatch 403 /\.
+# Службові каталоги та приховані файли (.git, .htaccess, ...)
+RedirectMatch 404 ^/(.*/)?app(/.*)?$
+RedirectMatch 404 ^/(.*/)?(fdsk_storage|storage)(/.*)?$
+RedirectMatch 404 /\.
 
-# Службові файли у корені
-<FilesMatch "\.(json|txt|pass|log|iplog|md)$">
+# Усі PHP-файли, крім точок входу
+<FilesMatch "\.(php|phtml|phar|inc)$">
     Require all denied
 </FilesMatch>
-<Files "global_filter.php">
+<FilesMatch "^(index|install)\.php$">
+    Require all granted
+</FilesMatch>
+
+# Службові формати
+<FilesMatch "\.(md|sqlite|sqlite-wal|sqlite-shm|db|log|key|txt|json|tmp|bak)$">
     Require all denied
-</Files>
+</FilesMatch>

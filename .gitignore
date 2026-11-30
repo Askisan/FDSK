@@ -1,7 +1,4 @@
-inc/config.php
-data/
-anon_forms/
-anon_photos/
-logs/
-bans/
-anon_times.json
+app/config.php
+app/config.php.tmp
+app/install.key
+app/storage/
