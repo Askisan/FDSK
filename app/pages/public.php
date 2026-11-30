@@ -51,8 +51,16 @@ function api_login_begin(): void {
     require_xhr();
     $in = json_in();
     $login = mb_substr(trim((string)($in['login'] ?? '')), 0, 64);
-    if (rate_count('login:' . client_ip(), 900) >= setting_int('login_max_attempts')) {
+    $ip = client_ip();
+    if (rate_count('login:' . $ip, 900) >= setting_int('login_max_attempts')) {
         json_out(['ok' => false, 'error' => t('Забагато спроб. Спробуйте пізніше.')], 429);
+    }
+    // Кожен виклик створює запис challenge у БД — обмежуємо частоту, щоб не можна було засмітити базу
+    $n = rate_hit('login_begin:' . $ip, 900);
+    if ($n > 30) {
+        if ($n === 31) audit('login_begin_flood', $ip);
+        if ($n > 120) ban_ip($ip, max(5, setting_int('ban_minutes')), t('Забагато запитів. Спробуйте пізніше.'));
+        json_out(['ok' => false, 'error' => t('Забагато запитів. Спробуйте пізніше.')], 429);
     }
     $u = $login !== '' ? q1("SELECT * FROM users WHERE login = ? AND role IN ('user','moderator')", [$login]) : null;
     $ids = $u ? array_column(q('SELECT cred_id FROM credentials WHERE user_id = ?', [$u['id']])->fetchAll(), 'cred_id') : [];
