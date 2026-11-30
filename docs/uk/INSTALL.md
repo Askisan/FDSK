@@ -80,8 +80,9 @@ public_html/
 location ~ ^/(app|fdsk_storage)(/|$) { return 404; }
 location ~ /\.                     { return 404; }
 location = /install { rewrite ^ /install.php last; }
+location = /upd     { rewrite ^ /upd.php last; }
 location ~ \.php$ {
-    if ($uri !~ ^/(index|install)\.php$) { return 404; }
+    if ($uri !~ ^/(index|install|upd)\.php$) { return 404; }
     include fastcgi_params;
     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
     fastcgi_pass unix:/run/php/php-fpm.sock;   # ваш сокет PHP-FPM
